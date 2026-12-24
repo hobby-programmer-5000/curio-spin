@@ -795,6 +795,9 @@ class App(tk.Tk):
                 messagebox.showerror(APP_NAME, t("err_open", path=path, err=e), parent=self)
                 continue
             name = os.path.basename(path)
+            if "\0" in text:  # not a text file (an Excel workbook, for example)
+                messagebox.showinfo(APP_NAME, t("no_keywords_found", name=name), parent=self)
+                continue
             if path.lower().endswith((".csv", ".tsv")):
                 dlg = CsvImportDialog(self, path, text, enc, self.store.keys(),
                                       lambda words, src, groups, n=name: self.add_words(words, n, groups))
