@@ -824,7 +824,7 @@ class App(tk.Tk):
     def _key_spin(self, event):
         # keep the normal behavior in text fields and on buttons that have keyboard focus
         if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, tk.Spinbox, ttk.Spinbox,
-                                     ttk.Button, ttk.Checkbutton, tk.Checkbutton)):
+                                     ttk.Button, ttk.Checkbutton, tk.Checkbutton)) or event.widget is self.copy_btn:
             return
         self.spin()
 
