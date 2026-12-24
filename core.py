@@ -543,6 +543,10 @@ def detect_layout(rows):
         return Layout(0, False, [], [])
     body_width = Counter(len(r) for r in filled_rows).most_common(1)[0][0]
 
+    names = next((r for r in rows[:10] if sum(1 for c in r if c) >= 2), [])
+    if names and all(is_header_name(c) for c in names if c):
+        body_width = max(body_width, 2)
+
     # skip blank rows and (in multi-column CSVs) single-cell title rows at the top
     skip = 0
     for r in rows[:10]:

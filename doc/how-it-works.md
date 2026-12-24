@@ -119,7 +119,7 @@ The last row shows the fields do *not* settle into a predictable rotation like H
 Each of `,` `;` tab `|` is tried, and the one that splits the largest share of rows into the same number of cells (two or more) is used. If none does, the most frequent of those characters is used. On a tie the comma wins, unless every comma is followed by a space or stands between digits.
 
 ### Title rows
-Blank rows and single-cell rows within the first 10 rows are skipped, but only when typical rows have two or more cells. This catches files that start with a title like "Keyword list 2026".
+Blank rows and single-cell rows within the first 10 rows are skipped, but only when typical rows have two or more cells or a row with known column names follows. This catches files that start with a title like "Keyword list 2026".
 
 ### Header row
 The first row is treated as a header when either of these holds:

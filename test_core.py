@@ -228,6 +228,13 @@ class ParseTest(unittest.TestCase):
         lay = core.detect_layout(rows)
         self.assertEqual((lay.has_header, lay.selected, lay.group_col), (False, [0], 1))
 
+    def test_title_row_with_blank_notes(self):
+        rows, _ = core.read_csv_rows("My reading list,\nKeyword,Note\nApple,\nBanana,\nCherry,\nGrape,red\n")
+        lay = core.detect_layout(rows)
+        self.assertEqual((lay.skip_top, lay.has_header, lay.selected), (1, True, [0]))
+        rows, _ = core.read_csv_rows("Hamlet,\nDune,\nTides,check date\nTango,\n")  # a list without a header
+        self.assertEqual(core.detect_layout(rows).skip_top, 0)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
