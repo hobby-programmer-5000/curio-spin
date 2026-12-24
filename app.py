@@ -536,6 +536,7 @@ class App(tk.Tk):
         self.filter_var = tk.StringVar()
         self.filter_var.trace_add("write", lambda *a: self.refresh_lists())
         self.data_file = data_path()
+        self.can_save = True
 
         self._style()
         self._load()
@@ -882,7 +883,7 @@ class App(tk.Tk):
         if not os.path.exists(source):  # first start under %APPDATA%: take over a read-only file next to the app
             source = os.path.join(app_dir(), DATA_FILE)
         try:
-            with open(source, encoding="utf-8") as fh:
+            with open(source, encoding="utf-8-sig") as fh:
                 d = json.load(fh)
             self.store.load(d)
             self.auto_exclude.set(bool(d.get("auto_exclude", True)))
@@ -890,10 +891,29 @@ class App(tk.Tk):
             if speed in SPEEDS:
                 self.speed_key = speed
             i18n.set_lang(d.get("lang", i18n.DEFAULT_LANG))
-        except (OSError, ValueError, AttributeError):
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            self.store = Store()
+            self._keep_unreadable(source, e)
+
+    def _keep_unreadable(self, path, err):
+        """Set the unreadable data file aside so that the next save does not destroy it."""
+        backup, n = path + ".bak", 1
+        while os.path.exists(backup):
+            n += 1
+            backup = f"{path}.bak{n}"
+        try:
+            os.rename(path, backup)
+            msg = t("err_data_kept", path=backup, err=err)
+        except OSError:
+            self.can_save = path != self.data_file  # saving under %APPDATA% does not touch a file next to the app
+            msg = t("err_data_kept" if self.can_save else "err_data_locked", path=path, err=err)
+        self.after_idle(lambda: messagebox.showwarning(APP_NAME, msg, parent=self))
 
     def save(self):
+        if not self.can_save:
+            return
         d = self.store.to_dict()
         d["auto_exclude"] = self.auto_exclude.get()
         d["speed"] = self.speed_key

@@ -44,6 +44,14 @@ STRINGS = {
     "ft_text": ("Text", "텍스트"),
     "ft_all": ("All files", "모든 파일"),
     "err_open": ("Cannot open the file.\n{path}\n{err}", "파일을 열 수 없습니다.\n{path}\n{err}"),
+    "err_data_kept": ("The saved data could not be read, so the lists start empty.\n"
+                      "The old file was kept as:\n{path}\n{err}",
+                      "저장된 데이터를 읽을 수 없어 빈 목록으로 시작합니다.\n"
+                      "이전 파일은 다음 이름으로 남겨 두었습니다.\n{path}\n{err}"),
+    "err_data_locked": ("The saved data could not be read, so the lists start empty.\n"
+                        "Changes will not be saved this time, to protect this file. Please restart the app.\n{path}\n{err}",
+                        "저장된 데이터를 읽을 수 없어 빈 목록으로 시작합니다.\n"
+                        "이 파일을 보호하기 위해 이번에는 변경 내용을 저장하지 않습니다. 앱을 다시 시작해 주세요.\n{path}\n{err}"),
     "no_keywords_found": ("No keywords found in {name}.", "{name}에서 키워드를 찾지 못했습니다."),
     # manual input dialog
     "input_title": ("Add keywords", "키워드 입력"),
