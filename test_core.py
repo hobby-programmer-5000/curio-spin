@@ -186,6 +186,12 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.read_csv_rows("Jazz;1,50\nTides;2,25\n")[1], ";")
         self.assertEqual(core.read_csv_rows("Apple,a;b\nBear,c;d\n")[1], ",")
 
+    def test_cell_kind_numbers(self):
+        for v in ("12", "1,234.5", "-3%", "1,50", "1.234,56"):
+            self.assertEqual(core.cell_kind(v), "num", v)
+        for v in ("3D", "1,2,3", "Apollo 11"):
+            self.assertEqual(core.cell_kind(v), "text", v)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
