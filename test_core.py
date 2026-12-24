@@ -193,7 +193,8 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(core.cell_kind(v), "text", v)
 
     def test_cell_kind_dates(self):
-        for v in ("2026-12-21", "2026년 12월 21일", "10:30", "12/25/2026", "25.12.2026", "1/4/2027 09:30"):
+        for v in ("2026-12-21", "2026년 12월 21일", "10:30", "12/25/2026", "25.12.2026", "1/4/2027 09:30",
+                  "2026-01-02T10:00:00Z", "2026-01-02T10:00:00.123+09:00", "2026-01-02 10:00 AM", "2026-01-02 오전 10:00"):
             self.assertEqual(core.cell_kind(v), "date", v)
         for v in ("9/11", "Catch-22", "1984년"):
             self.assertNotEqual(core.cell_kind(v), "date", v)
