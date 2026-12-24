@@ -67,6 +67,12 @@ def main():
                     default=[os.path.join(ROOT, "samples", f"keywords_{lang}.csv") for lang in ("en", "ko")])
     ap.add_argument("--threshold", type=float, default=0.45, help="similarity to report for review")
     args = ap.parse_args()
+    try:
+        "가".encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:  # redirected output on a non-Korean Windows
+        sys.stdout.reconfigure(encoding="utf-8")
+    else:
+        sys.stdout.reconfigure(errors="backslashreplace")  # "\u00eb" in a Korean code page
 
     reference = read_keywords(args.reference)
     failed = False
