@@ -211,6 +211,12 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows("Titles,Authors\nDune,Frank Herbert\nEmma,Jane Austen\n")
         self.assertEqual(core.detect_layout(rows).selected, [0])
 
+    def test_id_and_link_columns(self):
+        for name in ("Topic ID", "Topic URL", "keyword_id", "Item No."):
+            self.assertEqual(core.hint_class(name), "other", name)
+        rows, _ = core.read_csv_rows("Yes or No\nKeats\nByron\n")
+        self.assertFalse(core.detect_layout(rows).has_header)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

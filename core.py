@@ -445,7 +445,7 @@ def hint_class(cell):
     ends = {w: len("".join(words[:i + 1])) for i, w in enumerate(words)}
     for hints, cls in ((KEYWORD_HINTS, "kw"), (OTHER_HINTS, "other")):
         for h in hints:
-            if len(h) < 2 or (h.isascii() and len(h) <= 3):
+            if len(h) < 2:
                 continue
             pos = ends.get(h, 0) - len(h) if h.isascii() else k.rfind(h)
             if pos >= 0:
