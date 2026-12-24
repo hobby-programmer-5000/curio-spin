@@ -716,10 +716,12 @@ class App(tk.Tk):
         for lb, items, label, title in ((self.cand_list, self.store.candidates, self.cand_label, t("candidates")),
                                         (self.excl_list, self.store.excluded, self.excl_label, t("excluded"))):
             view = [w for w in items if q in self.store.label(w).casefold()] if q else list(items)
+            top = lb.nearest(0) if q == getattr(lb, "query", q) else 0
             lb.delete(0, "end")
             for w in view:
                 lb.insert("end", self.store.label(w))
-            lb.view = view
+            lb.yview(max(0, top))
+            lb.view, lb.query = view, q
             label.configure(text=f"{title} ({len(items)})" + (t("search_count", n=len(view)) if q else ""))
         self.hist_list.delete(0, "end")
         for ts, w in reversed(self.store.history):
