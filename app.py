@@ -541,7 +541,9 @@ class App(tk.Tk):
         self.title(APP_NAME)
         self.s = self.winfo_fpixels("1i") / 96.0
         self.minsize(int(860 * self.s), int(560 * self.s))
-        self.geometry(f"{int(1040 * self.s)}x{int(660 * self.s)}")
+        w, h = int(1040 * self.s), int(660 * self.s)
+        free = self.winfo_screenheight() - int(110 * self.s)  # without the title bar and the taskbar
+        self.geometry(f"{w}x{h}" if h <= free else f"{w}x{free}+{max(0, (self.winfo_screenwidth() - w) // 2)}+0")
 
         self.store = Store()
         self.sysrand = random.SystemRandom()  # picks the winner (OS randomness)
