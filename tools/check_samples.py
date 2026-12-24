@@ -24,10 +24,16 @@ sys.path.insert(0, ROOT)
 import core  # noqa: E402
 
 
-def read_keywords(path):
+def read_keywords(path, unique=True):
     rows, _ = core.read_csv_rows(core.read_file_text(path)[0])
     lay = core.detect_layout(rows)
-    return core.extract_keywords(rows, lay.skip_top, lay.has_header, lay.selected)
+    if unique:
+        return core.extract_keywords(rows, lay.skip_top, lay.has_header, lay.selected)
+    # row by row, so that repeated keywords stay
+    head = rows[lay.skip_top] if lay.has_header else []
+    names = [head[c] for c in lay.selected if c < len(head)]
+    body = rows[lay.skip_top + (1 if lay.has_header else 0):]
+    return [k for r in body for k in core.extract_keywords([r], 0, False, lay.selected, exclude=names)]
 
 
 def check(reference, sample, threshold):
@@ -65,7 +71,7 @@ def main():
     reference = read_keywords(args.reference)
     failed = False
     for path in args.samples:
-        sample = read_keywords(path)
+        sample = read_keywords(path, unique=False)
         exact, contained, partial, similar, dups = check(reference, sample, args.threshold)
         print(f"== {os.path.basename(path)}: {len(sample)} keywords vs {len(reference)} reference keywords")
         print(f"   exact: {len(exact)}  containment: {len(contained)}  duplicates in sample: {len(dups)}"
