@@ -357,6 +357,11 @@ _DATE = re.compile(
     r"|\d{1,2}\s?[-./]\s?\d{1,2}\s?[-./]\s?\d{4})?((?<=\d)T|\s*)"
     r"((오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2}([.,]\d+)?)?\s*([AP]M)?\s*(Z|[+-]\d{2}:?\d{2})?)?$", re.I
 )
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august" \
+         r"|september|october|november|december)"
+# 5-Jan-26, Jan 5, 2026, 2026-01, 2026년 1월
+_MONTH_DATE = re.compile(rf"^(\d{{1,2}}[- ]{_MONTH}[- ](\d{{2}}|\d{{4}})|{_MONTH}\.? \d{{1,2}},? \d{{4}}"
+                         r"|\d{4}[-/](0[1-9]|1[0-2])|\d{4}년 ?\d{1,2}월)$", re.I)
 _URL = re.compile(r"^(https?://|www\.)\S+$|^[\w.+-]+@[\w-]+\.[\w.]+$", re.I)
 
 
@@ -366,7 +371,7 @@ def cell_kind(v):
         return "empty"
     if _NUM.match(v):
         return "num"
-    if _DATE.match(v):
+    if _DATE.match(v) or _MONTH_DATE.match(v):
         return "date"
     if _URL.match(v):
         return "url"
