@@ -480,10 +480,11 @@ class CsvImportDialog(_Dialog):
         self.tree.delete(*self.tree.get_children())
         self.tree.configure(columns=ids)
         self.tree.heading("row", text=t("csv_row"))
-        self.tree.column("row", width=44, stretch=False, anchor="e")
+        s = self.master.s
+        self.tree.column("row", width=int(44 * s), stretch=False, anchor="e")
         for i in range(ncols):
             self.tree.heading(f"c{i}", text=core.column_letter(i))
-            self.tree.column(f"c{i}", width=120, stretch=True)
+            self.tree.column(f"c{i}", width=int(120 * s), stretch=True)
         skip, header = self._skip(), self.header_var.get()
         for ri, r in enumerate(self.rows[:self.PREVIEW_ROWS]):
             tag = "skip" if ri < skip else ("header" if header and ri == skip else "")
