@@ -7,7 +7,7 @@ REFERENCE.csv is read with the same automatic preprocessing as the app (header, 
 Samples default to both files in samples/. Compare samples with a reference in the same language.
 
 Reported:
-    exact        same keyword after normalization (case, spaces, full-width forms)   -> exit code 1
+    exact        same keyword after normalization (case, spaces, hyphens, full-width forms) -> exit code 1
     containment  all words of one keyword appear in the other ("Plato" / "Plato's Cave") -> exit code 1
     partial      one is a substring of the other but not on word boundaries,
                  e.g. "천도교" contains "도교" (Cheondogyo vs Taoism)              -> for manual review
@@ -33,14 +33,15 @@ def read_keywords(path):
 def check(reference, sample, threshold):
     ref = [(k, core.features(k)) for k in reference]
     ref_keys = {core.key(k) for k in reference}
+    ref_compact = {f.compact for _, f in ref if f.compact}
     exact, contained, partial, similar, seen, dups = [], [], [], [], set(), []
     for s in sample:
         if core.key(s) in seen:
             dups.append(s)
         seen.add(core.key(s))
-        if core.key(s) in ref_keys:
-            exact.append(s)
         fs = core.features(s)
+        if core.key(s) in ref_keys or fs.compact in ref_compact:
+            exact.append(s)
         for r, fr in ref:
             a, b = fs.compact, fr.compact
             if a != b and len(a) >= 2 and len(b) >= 2 and (a in b or b in a):
