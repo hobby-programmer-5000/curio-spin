@@ -181,6 +181,11 @@ class ParseTest(unittest.TestCase):
                                  + [(f"Topic {i}", "none", "Film") for i in range(20)])
                 self.assertEqual(core.read_csv_rows(text)[1], d)
 
+    def test_delimiter_tie(self):
+        self.assertEqual(core.read_csv_rows("Dvorak, Antonin;Music\nPlath, Sylvia;Literature\n")[1], ";")
+        self.assertEqual(core.read_csv_rows("Jazz;1,50\nTides;2,25\n")[1], ";")
+        self.assertEqual(core.read_csv_rows("Apple,a;b\nBear,c;d\n")[1], ",")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

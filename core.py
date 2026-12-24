@@ -314,12 +314,14 @@ def parse_txt(text):
 
 
 def detect_delimiter(text):
-    """The delimiter that splits the largest share of rows into the same number (2 or more) of cells."""
+    """The delimiter that splits the largest share of rows into the same number (2 or more) of cells.
+    On a tie the comma wins, unless the commas look like part of the text ("Dvorak, Antonin", "1,50")."""
     sample = text[:20000]
     if len(text) > len(sample):
         sample = sample[:max(sample.rfind("\n"), sample.rfind("\r")) + 1] or sample
     best, best_share = None, 0.0
-    for d in ",;\t|":
+    commas_in_text = not re.search(r",(?! )(?<!\d,(?=\d))", sample)
+    for d in ";\t|," if commas_in_text else ",;\t|":
         try:
             widths = [len(r) for r in csv.reader(io.StringIO(sample, newline=None), delimiter=d, skipinitialspace=True) if r]
         except csv.Error:
