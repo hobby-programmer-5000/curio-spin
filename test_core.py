@@ -158,6 +158,10 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.clean('"Heroes" vs "Villains"'), '"Heroes" vs "Villains"')
         self.assertEqual(core.clean("'Schindler's List'"), "Schindler's List")
 
+    def test_cut_off_utf16(self):
+        text, enc = core.decode_bytes("사과\n배\n".encode("utf-16") + b"\n")
+        self.assertEqual((core.parse_txt(text), enc), (["사과", "배"], "UTF-16"))
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
