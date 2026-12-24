@@ -569,7 +569,12 @@ def detect_layout(rows):
 
     columns = analyze_columns(rows, skip, has_header)
     selected = auto_select(columns, has_header)
-    return Layout(skip, has_header, selected, columns, detect_group_column(columns, selected, has_header))
+    group = detect_group_column(columns, selected, has_header)
+    if group is None and len(selected) > 1 and not (has_header and any(hint_class(c.header) == "kw" for c in columns)):
+        # the keyword columns were only guessed: one with repeated values is the field
+        group = detect_group_column([c for c in columns if c.index in selected], [], has_header)
+        selected = [i for i in selected if i != group]
+    return Layout(skip, has_header, selected, columns, group)
 
 
 def detect_group_column(columns, selected, has_header):

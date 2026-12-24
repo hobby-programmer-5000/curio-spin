@@ -223,6 +223,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((lay.selected, lay.group_col), ([0], 1))
         self.assertEqual((core.hint_class("분야 이름"), core.hint_class("설명"), core.hint_class("이름")), ("other", "other", "kw"))
 
+    def test_group_column_without_header(self):
+        rows, _ = core.read_csv_rows("".join(f"Topic {i}x,{('Music', 'Science', 'History')[i % 3]}\n" for i in range(12)))
+        lay = core.detect_layout(rows)
+        self.assertEqual((lay.has_header, lay.selected, lay.group_col), (False, [0], 1))
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

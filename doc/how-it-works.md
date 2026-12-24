@@ -133,7 +133,7 @@ The first row is treated as a header when either of these holds:
 ### Field column
 A column that isn't a keyword column is used as the field column if:
 - its name is category-like (*field, category, genre, 분야, 분류 …*), or
-- its values are short (≤20 characters), mostly text, and repeat (distinct values ≤ ⅓ of the rows).
+- its values are short (≤20 characters), mostly text, and repeat (distinct values ≤ ⅓ of the rows). When no header names a keyword column, this rule also applies to one of the columns picked above.
 
 ### Filters
 - Values that are only numbers or dates are dropped.
