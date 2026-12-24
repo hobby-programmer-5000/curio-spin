@@ -382,6 +382,10 @@ class CsvImportDialog(_Dialog):
         self.ok_btn.pack(side="right", padx=(0, 6))
 
         if self.reparse():
+            # many columns: scroll inside the table instead of widening the window
+            raw.update_idletasks()
+            raw.configure(width=min(raw.winfo_reqwidth(), self.winfo_screenwidth() // 2), height=raw.winfo_reqheight())
+            raw.grid_propagate(False)
             self.show()
         else:
             self.destroy()
