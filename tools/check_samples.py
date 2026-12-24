@@ -4,7 +4,7 @@ Usage:
     python tools/check_samples.py REFERENCE.csv [SAMPLE.csv ...]
 
 REFERENCE.csv is read with the same automatic preprocessing as the app (header, keyword column).
-Samples default to samples/keywords_ko.csv. Compare samples with a reference in the same language.
+Samples default to both files in samples/. Compare samples with a reference in the same language.
 
 Reported:
     exact        same keyword after normalization (case, spaces, full-width forms)   -> exit code 1
@@ -56,7 +56,8 @@ def check(reference, sample, threshold):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("reference")
-    ap.add_argument("samples", nargs="*", default=[os.path.join(ROOT, "samples", "keywords_ko.csv")])
+    ap.add_argument("samples", nargs="*", 
+                    default=[os.path.join(ROOT, "samples", f"keywords_{lang}.csv") for lang in ("en", "ko")])
     ap.add_argument("--threshold", type=float, default=0.45, help="similarity to report for review")
     args = ap.parse_args()
 
