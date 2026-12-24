@@ -571,6 +571,7 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
         st = ttk.Style(self)
+        st.configure("Treeview", rowheight=tkfont.nametofont("TkDefaultFont").metrics("linespace") + int(4 * self.s))
         st.configure("Count.TLabel", font=(FONT, 10, "bold"))
         st.configure("Hint.TLabel", foreground="#666666")
 
