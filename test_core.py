@@ -144,6 +144,10 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.hint_class("No."), "other")
         self.assertIsNone(core.hint_class("사과"))
 
+    def test_broken_surrogate(self):
+        self.assertEqual(core.split_manual("Jazz \ud83d\nTango"), ["Jazz", "Tango"])
+        self.assertEqual(core.clean("Jazz \U0001f3b7"), "Jazz \U0001f3b7")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

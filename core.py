@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 # Normalization
 # ---------------------------------------------------------------------------
 
+_BROKEN = re.compile("[\ud800-\udfff]")  # half of a surrogate pair: cannot be saved as UTF-8
 _ZERO_WIDTH = re.compile("[​-‏⁠﻿]")
 _WS = re.compile(r"\s+")
 _SEPARATORS = re.compile(r"[\s\-_/\\.,;:|·・()\[\]{}<>\"'`~!?@#$%^&*+=]+")
@@ -24,7 +25,7 @@ _SEPARATORS = re.compile(r"[\s\-_/\\.,;:|·・()\[\]{}<>\"'`~!?@#$%^&*+=]+")
 
 def clean(s):
     """Display form: Unicode NFKC, collapsed whitespace, surrounding quotes removed."""
-    s = _ZERO_WIDTH.sub("", str(s))
+    s = _ZERO_WIDTH.sub("", _BROKEN.sub("", str(s)))
     s = unicodedata.normalize("NFKC", s)
     s = _WS.sub(" ", s).strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
