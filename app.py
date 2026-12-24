@@ -156,11 +156,13 @@ class Reel(tk.Canvas):
         self.font = tkfont.Font(family=FONT, size=22, weight="bold")
         self.order = []
         self.pos = 0.0
+        self.lead = None  # (slot, keyword) shown only while that slot scrolls away at the start of a spin
         self.flash = False
         self._fit = {}
         self.bind("<Configure>", lambda e: (self._fit.clear(), self.redraw()))
 
     def set_order(self, order, keep=None, pos=None):
+        self.lead = None
         self.order = list(order)
         if pos is not None:
             self.pos = pos
@@ -211,7 +213,8 @@ class Reel(tk.Canvas):
                 # as pos increases, keywords move down from the top
                 y = cy - (k - frac) * rh
                 dist = min(1.0, abs(y - cy) / (rh * 2.6))
-                self.create_text(w / 2, y, text=self._fit_text(self.order[(base + k) % n], w - 2 * pad),
+                word = self.lead[1] if self.lead and self.lead[0] == base + k else self.order[(base + k) % n]
+                self.create_text(w / 2, y, text=self._fit_text(word, w - 2 * pad),
                                  fill=_hex(_lerp(TEXT_HI, TEXT_LO, dist)), font=self.font)
         # gold guide lines and side pointers
         for yy in (cy - rh / 2, cy + rh / 2):
@@ -848,10 +851,13 @@ class App(tk.Tk):
         if self.spinning or not self.store.candidates:
             return
         winner = self.sysrand.choice(self.store.candidates)  # every candidate has the same chance
+        last = self.reel.current()
         self.rebuild_reel()  # fresh random order every spin (similar keywords spread apart)
         order = self.reel.order
         n = len(order)
         p0 = round(self.reel.pos)
+        if last is not None and last not in order:  # the last winner was removed: let it scroll away
+            self.reel.lead = (p0, last)
         dur = SPEEDS[self.speed_key]
         min_rows = int(11 * dur)
         delta = (order.index(winner) - p0) % n
