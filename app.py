@@ -1,5 +1,6 @@
 """CurioSpin - spin your keywords like a slot machine and draw one at random."""
 
+import csv
 import json
 import math
 import os
@@ -290,6 +291,7 @@ class CsvImportDialog(_Dialog):
 
     def __init__(self, master, path, text, encoding, existing_keys, on_import):
         super().__init__(master, t("csv_title", name=os.path.basename(path)))
+        self.path = path
         self.text = text
         self.existing = existing_keys
         self.on_import = on_import
@@ -376,13 +378,20 @@ class CsvImportDialog(_Dialog):
         self.ok_btn = ttk.Button(btns, text=t("btn_import"), command=self.do_import)
         self.ok_btn.pack(side="right", padx=(0, 6))
 
-        self.reparse()
-        self.show()
+        if self.reparse():
+            self.show()
+        else:
+            self.destroy()
 
     # --- parsing / layout ---
     def reparse(self):
+        """Parse the text again. Returns False after an error message (the previous rows stay)."""
         delim = DELIMS[self.delim_labels.index(self.delim_var.get())][1]
-        self.rows, _ = core.read_csv_rows(self.text, delim)
+        try:
+            self.rows, _ = core.read_csv_rows(self.text, delim)
+        except csv.Error as e:
+            messagebox.showerror(APP_NAME, t("err_open", path=self.path, err=e), parent=self.master)
+            return False
         lay = core.detect_layout(self.rows)
         self._busy = True
         self.skip_var.set(lay.skip_top)
@@ -391,6 +400,7 @@ class CsvImportDialog(_Dialog):
         self._build_columns(lay.columns, set(lay.selected), lay.group_col)
         self._fill_tree()
         self.update_preview()
+        return True
 
     def relayout(self):
         """Re-analyze columns when the skip/header settings change (keeps the user's column picks)."""
@@ -801,7 +811,8 @@ class App(tk.Tk):
             if path.lower().endswith((".csv", ".tsv")):
                 dlg = CsvImportDialog(self, path, text, enc, self.store.keys(),
                                       lambda words, src, groups, n=name: self.add_words(words, n, groups))
-                self.wait_window(dlg)
+                if dlg.winfo_exists():
+                    self.wait_window(dlg)
             else:
                 words = core.parse_txt(text)
                 if words:
