@@ -42,11 +42,25 @@ def _lerp(a, b, f):
     return tuple(x + (y - x) * f for x, y in zip(a, b))
 
 
+def _can_save(path):
+    """Really create the temporary file that save() writes: os.access() ignores folder permissions on Windows."""
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        return False
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "ab"):
+            pass
+        os.remove(tmp)
+        return True
+    except OSError:
+        return False
+
+
 def data_path():
     """Portable: save next to the executable, or under %APPDATA% if that folder is not writable."""
     base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
     path = os.path.join(base, DATA_FILE)
-    if os.access(path, os.W_OK) or (not os.path.exists(path) and os.access(base, os.W_OK)):
+    if _can_save(path):
         return path
     alt = os.path.join(os.environ.get("APPDATA", base), APP_NAME)
     os.makedirs(alt, exist_ok=True)
