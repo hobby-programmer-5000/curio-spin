@@ -192,6 +192,12 @@ class ParseTest(unittest.TestCase):
         for v in ("3D", "1,2,3", "Apollo 11", "1E5"):
             self.assertEqual(core.cell_kind(v), "text", v)
 
+    def test_cell_kind_dates(self):
+        for v in ("2026-12-21", "2026년 12월 21일", "10:30", "12/25/2026", "25.12.2026", "1/4/2027 09:30"):
+            self.assertEqual(core.cell_kind(v), "date", v)
+        for v in ("9/11", "Catch-22", "1984년"):
+            self.assertNotEqual(core.cell_kind(v), "date", v)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
