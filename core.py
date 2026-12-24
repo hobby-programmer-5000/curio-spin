@@ -313,16 +313,31 @@ def parse_txt(text):
     return split_manual("\n".join(lines), split_commas=len(lines) <= 1)
 
 
+def detect_delimiter(text):
+    """The delimiter that splits the largest share of rows into the same number (2 or more) of cells."""
+    sample = text[:20000]
+    if len(text) > len(sample):
+        sample = sample[:max(sample.rfind("\n"), sample.rfind("\r")) + 1] or sample
+    best, best_share = None, 0.0
+    for d in ",;\t|":
+        try:
+            widths = [len(r) for r in csv.reader(io.StringIO(sample, newline=None), delimiter=d, skipinitialspace=True) if r]
+        except csv.Error:
+            continue
+        width, count = Counter(widths).most_common(1)[0] if widths else (0, 0)
+        if width >= 2 and count / len(widths) > best_share:
+            best, best_share = d, count / len(widths)
+    if best:
+        return best
+    counts = {d: sample.count(d) for d in ",;\t|"}  # no clear table: the most frequent character
+    best = max(counts, key=counts.get)
+    return best if counts[best] else ","
+
+
 def read_csv_rows(text, delimiter=None):
     """CSV text to a list of rows. delimiter=None means auto-detect."""
     if delimiter is None:
-        sample = text[:20000]
-        try:
-            delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
-        except csv.Error:
-            counts = {d: sample.count(d) for d in ",;\t|"}
-            best = max(counts, key=counts.get)
-            delimiter = best if counts[best] else ","
+        delimiter = detect_delimiter(text)
     rows = []
     for r in csv.reader(io.StringIO(text, newline=None), delimiter=delimiter, skipinitialspace=True):
         r = [clean(c) for c in r]

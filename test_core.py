@@ -174,6 +174,13 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows('No, Keyword, Field\n1, "Paris, Texas", "Film"\n')
         self.assertEqual(rows[1], ["1", "Paris, Texas", "Film"])
 
+    def test_delimiter_with_quoted_word_in_a_note(self):
+        for note in ('an album, "modal", from 1959', "an album, 'modal', from 1959"):
+            for d in ";\t|":
+                text = "\n".join(d.join(r) for r in [("Topic", "Notes", "Field"), ("Kind of Blue", note, "Music")]
+                                 + [(f"Topic {i}", "none", "Film") for i in range(20)])
+                self.assertEqual(core.read_csv_rows(text)[1], d)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
