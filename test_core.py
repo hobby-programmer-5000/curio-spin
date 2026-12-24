@@ -166,6 +166,10 @@ class ParseTest(unittest.TestCase):
         text, enc = core.decode_bytes("Hamlet\r\nTo be\u2026 or not to be\r\n".encode("cp1252"))
         self.assertEqual((len(core.parse_txt(text)), enc), (2, "Windows-1252"))
 
+    def test_csv_cr_line_ends(self):
+        rows, _ = core.read_csv_rows("Keyword,Field\rApple,Fruit\rBear,Animal\r")
+        self.assertEqual(rows, [["Keyword", "Field"], ["Apple", "Fruit"], ["Bear", "Animal"]])
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
