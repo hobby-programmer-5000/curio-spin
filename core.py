@@ -351,7 +351,7 @@ def read_csv_rows(text, delimiter=None):
     return rows, delimiter
 
 
-_NUM = re.compile(r"^[+-]?((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|(\d{1,3}(\.\d{3})+|\d+),\d+)%?$")  # 1,234.5 or 1.234,5
+_NUM = re.compile(r"^[+-]?((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|(\d{1,3}(\.\d{3})+|\d+),\d+)(E[+-]\d+)?%?$", re.I)  # 1,234.5 or 1.234,5
 _DATE = re.compile(
     r"^(\d{2,4}\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2}\s?일?\.?)?\s*(\d{1,2}:\d{2}(:\d{2})?)?$"
 )

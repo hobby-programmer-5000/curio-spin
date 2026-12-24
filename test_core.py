@@ -187,9 +187,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.read_csv_rows("Apple,a;b\nBear,c;d\n")[1], ",")
 
     def test_cell_kind_numbers(self):
-        for v in ("12", "1,234.5", "-3%", "1,50", "1.234,56"):
+        for v in ("12", "1,234.5", "-3%", "1,50", "1.234,56", "8.80123E+12"):
             self.assertEqual(core.cell_kind(v), "num", v)
-        for v in ("3D", "1,2,3", "Apollo 11"):
+        for v in ("3D", "1,2,3", "Apollo 11", "1E5"):
             self.assertEqual(core.cell_kind(v), "text", v)
 
     def test_txt_and_manual(self):
