@@ -91,7 +91,7 @@ class Store:
         added = dup = 0
         for raw in words:
             w = core.clean(raw)
-            k = w.casefold()
+            k = core.key(w)
             if not k:
                 continue
             if k in keys:

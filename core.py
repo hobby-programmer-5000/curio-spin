@@ -23,9 +23,12 @@ _WS = re.compile(r"\s+")
 _SEPARATORS = re.compile(r"[\s\-_/\\.,;:|·・()\[\]{}<>\"'`~!?@#$%^&*+=]+")
 
 
+_JOINERS = re.compile("[\u200c\u200d]")  # part of joined emoji and of Persian and Indic words
+
+
 def clean(s):
     """Display form: Unicode NFKC, collapsed whitespace, surrounding quotes removed."""
-    s = _ZERO_WIDTH.sub("", _BROKEN.sub("", str(s)))
+    s = _ZERO_WIDTH.sub(lambda m: m[0] if _JOINERS.match(m[0]) else "", _BROKEN.sub("", str(s)))
     s = unicodedata.normalize("NFKC", s)
     s = _WS.sub(" ", s).strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
@@ -34,15 +37,15 @@ def clean(s):
 
 
 def key(s):
-    """Duplicate-check key (ignores case, extra spaces and full-width forms)."""
-    return clean(s).casefold()
+    """Duplicate-check key (ignores case, extra spaces, full-width forms and zero-width characters)."""
+    return clean(_JOINERS.sub("", str(s))).casefold()
 
 
 def dedupe(words):
     seen, out = set(), []
     for w in words:
         w = clean(w)
-        k = w.casefold()
+        k = key(w)
         if k and k not in seen:
             seen.add(k)
             out.append(w)
@@ -542,7 +545,7 @@ def extract_entries(rows, skip_top, has_header, columns, drop_numeric=True,
             if c >= len(r):
                 continue
             v = clean(r[c])
-            k = v.casefold()
+            k = key(v)
             if not k or k in seen or k in excl:
                 continue
             if drop_header_repeats and k in header_keys:

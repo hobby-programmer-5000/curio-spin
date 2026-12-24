@@ -148,6 +148,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.split_manual("Jazz \ud83d\nTango"), ["Jazz", "Tango"])
         self.assertEqual(core.clean("Jazz \U0001f3b7"), "Jazz \U0001f3b7")
 
+    def test_joiners(self):
+        family, persian = "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+        self.assertEqual(core.split_manual(f"{family}\n{persian}\n{persian.replace(chr(0x200c), '')}"), [family, persian])
+        self.assertEqual(core.clean("Ja\u200bzz"), "Jazz")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
