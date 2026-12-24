@@ -200,6 +200,17 @@ class ParseTest(unittest.TestCase):
         for v in ("9/11", "Catch-22", "1984년", "May 1968", "March"):
             self.assertNotEqual(core.cell_kind(v), "date", v)
 
+    def test_header_names_are_whole_words(self):
+        for first in ("Wordsworth", "Country music", "Time travel", "The Time Machine", "Frankenstein", "시간 여행"):
+            rows, _ = core.read_csv_rows(first + "\nKeats\nByron\n")
+            self.assertFalse(core.detect_layout(rows).has_header, first)
+        for first in ("Keyword", "Main topic", "search_keyword", "Topic (EN)", "Topic1", "Titles", "Book titles", "Authors", "Keyword list", "createdDate", "검색 키워드", "키워드 목록"):
+            rows, _ = core.read_csv_rows(first + "\nKeats\nByron\n")
+            self.assertTrue(core.detect_layout(rows).has_header, first)
+        self.assertIsNone(core.hint_class("Country"))
+        rows, _ = core.read_csv_rows("Titles,Authors\nDune,Frank Herbert\nEmma,Jane Austen\n")
+        self.assertEqual(core.detect_layout(rows).selected, [0])
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

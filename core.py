@@ -403,6 +403,32 @@ def _header_key(cell):
     return "".join(p for p in _SEPARATORS.split(key(cell)) if p) or key(cell)
 
 
+def _header_words(cell):
+    """Words of a header name, without a closing remark ("Topic (EN)") and numbers."""
+    s = re.sub(r"\s*\([^()]*\)$", "", clean(cell))
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])|\d+", " ", s)  # createdDate, Topic1
+    hints = KEYWORD_HINTS | OTHER_HINTS
+    words = []
+    for w in _SEPARATORS.split(s.casefold()):
+        one = w[:-3] + "y" if w.endswith("ies") else w[:-1] if w.endswith("s") else w  # Titles, Categories
+        if w:
+            words.append(one if one in hints and w not in hints else w)
+    return words
+
+
+def is_header_name(cell):
+    """Stricter than hint_class(): whether the cell is a column name, not a keyword that contains a hint ("Time travel")."""
+    if not hint_class(cell):
+        return False
+    hints = KEYWORD_HINTS | OTHER_HINTS
+    words = _header_words(cell)
+    k = "".join(words)
+    return (_header_key(cell) in hints or "키워드" in k or "keyword" in k
+            or sum(w in hints for w in words) >= 2
+            or (len(words) <= 3 and any(k.endswith(h) for h in hints if len(h) >= 2 and not h.isascii()))
+            or (len(words) <= 3 and len(words[-1]) > 3 and words[-1] in hints))
+
+
 def hint_class(cell):
     """Whether a header name looks like a keyword column ('kw'), an unrelated column ('other'), or unknown (None)."""
     k = _header_key(cell)
@@ -412,13 +438,16 @@ def hint_class(cell):
         return "kw"
     if k in OTHER_HINTS:
         return "other"
-    # substring match: in Korean compound nouns the head word comes last, so the hint ending last wins
+    # in Korean compound nouns the head word comes last, so the hint ending last wins (English hints: whole words only)
     best = None
+    words = _header_words(cell)
+    k = "".join(words)
+    ends = {w: len("".join(words[:i + 1])) for i, w in enumerate(words)}
     for hints, cls in ((KEYWORD_HINTS, "kw"), (OTHER_HINTS, "other")):
         for h in hints:
             if len(h) < 2 or (h.isascii() and len(h) <= 3):
                 continue
-            pos = k.rfind(h)
+            pos = ends.get(h, 0) - len(h) if h.isascii() else k.rfind(h)
             if pos >= 0:
                 cand = (pos + len(h), len(h), cls)
                 if best is None or cand[:2] > best[:2]:
@@ -523,7 +552,7 @@ def detect_layout(rows):
 
     first = rows[skip]
     body = [r for r in rows[skip + 1:] if any(r)][:300]
-    has_header = any(hint_class(c) for c in first if c)
+    has_header = any(is_header_name(c) for c in first if c)
     if not has_header and body:
         # a text cell on top of a column that is mostly numbers/dates/links is a header
         for ci, c in enumerate(first):
