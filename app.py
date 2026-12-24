@@ -244,7 +244,7 @@ class _Dialog(tk.Toplevel):
         y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
         x = min(x, m.winfo_vrootx() + m.winfo_vrootwidth() - self.winfo_width())
         y = min(y, m.winfo_vrooty() + m.winfo_vrootheight() - self.winfo_height() - int(80 * m.s))  # title bar and taskbar
-        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.geometry(f"+{max(m.winfo_vrootx(), x)}+{max(m.winfo_vrooty(), y)}")
         try:
             self.wait_visibility()
             self.grab_set()
