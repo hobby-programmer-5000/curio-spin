@@ -153,6 +153,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.split_manual(f"{family}\n{persian}\n{persian.replace(chr(0x200c), '')}"), [family, persian])
         self.assertEqual(core.clean("Ja\u200bzz"), "Jazz")
 
+    def test_surrounding_quotes(self):
+        self.assertEqual(core.clean('"Apple"'), "Apple")
+        self.assertEqual(core.clean('"Heroes" vs "Villains"'), '"Heroes" vs "Villains"')
+        self.assertEqual(core.clean("'Schindler's List'"), "Schindler's List")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

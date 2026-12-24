@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 _BROKEN = re.compile("[\ud800-\udfff]")  # half of a surrogate pair: cannot be saved as UTF-8
 _ZERO_WIDTH = re.compile("[​-‏⁠﻿]")
 _WS = re.compile(r"\s+")
+_APOSTROPHE = re.compile(r"(?<=\w)'(?=\w)")
 _SEPARATORS = re.compile(r"[\s\-_/\\.,;:|·・()\[\]{}<>\"'`~!?@#$%^&*+=]+")
 
 
@@ -31,7 +32,7 @@ def clean(s):
     s = _ZERO_WIDTH.sub(lambda m: m[0] if _JOINERS.match(m[0]) else "", _BROKEN.sub("", str(s)))
     s = unicodedata.normalize("NFKC", s)
     s = _WS.sub(" ", s).strip()
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'" and s[0] not in _APOSTROPHE.sub("", s[1:-1]):
         s = s[1:-1].strip()
     return s
 
