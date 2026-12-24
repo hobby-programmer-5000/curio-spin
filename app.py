@@ -637,8 +637,8 @@ class App(tk.Tk):
         self.excl_label.grid(row=1, column=1, sticky="w", padx=(8, 0))
         self.cand_list = self._listbox(right, 2, 0, (0, 0))
         self.excl_list = self._listbox(right, 2, 1, (8, 0))
-        self.cand_list.bind("<Double-Button-1>", lambda e: self.exclude_selected())
-        self.excl_list.bind("<Double-Button-1>", lambda e: self.restore_selected())
+        self.cand_list.bind("<Double-Button-1>", lambda e: self._on_row(e) and self.exclude_selected())
+        self.excl_list.bind("<Double-Button-1>", lambda e: self._on_row(e) and self.restore_selected())
         self.cand_list.bind("<Delete>", lambda e: self.delete_selected(self.cand_list))
         self.excl_list.bind("<Delete>", lambda e: self.delete_selected(self.excl_list))
 
@@ -725,6 +725,12 @@ class App(tk.Tk):
         for ts, w in reversed(self.store.history):
             self.hist_list.insert("end", f"{ts[5:]}   {w}")
         self.spin_btn.configure(state="normal" if self.store.candidates and not self.spinning else "disabled")
+
+    @staticmethod
+    def _on_row(event):
+        """Whether the click hit a row, not the empty area below the last one."""
+        box = event.widget.bbox(event.widget.nearest(event.y))
+        return bool(box) and event.y < box[1] + box[3]
 
     def _selected(self, lb):
         return [lb.view[i] for i in lb.curselection() if i < len(lb.view)]
