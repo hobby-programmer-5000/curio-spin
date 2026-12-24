@@ -324,7 +324,7 @@ def read_csv_rows(text, delimiter=None):
             best = max(counts, key=counts.get)
             delimiter = best if counts[best] else ","
     rows = []
-    for r in csv.reader(io.StringIO(text, newline=None), delimiter=delimiter):
+    for r in csv.reader(io.StringIO(text, newline=None), delimiter=delimiter, skipinitialspace=True):
         r = [clean(c) for c in r]
         while r and not r[-1]:
             r.pop()
