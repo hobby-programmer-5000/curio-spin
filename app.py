@@ -828,6 +828,8 @@ class App(tk.Tk):
             self.focus_set()
 
     def _key_spin(self, event):
+        if event.state & 0x20005:  # Shift, Ctrl or Alt is held: a shortcut, not a spin
+            return
         # keep the normal behavior in text fields and on buttons that have keyboard focus
         if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, tk.Spinbox, ttk.Spinbox,
                                      ttk.Button, ttk.Checkbutton, tk.Checkbutton)) or event.widget is self.copy_btn:
