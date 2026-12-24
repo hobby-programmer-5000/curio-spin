@@ -556,6 +556,7 @@ class App(tk.Tk):
 
         self.bind("<space>", self._key_spin)
         self.bind("<Return>", self._key_spin)
+        self.bind_class("TButton", "<ButtonPress-1>", self._button_clicked, add="+")
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # --- UI ---
@@ -821,6 +822,11 @@ class App(tk.Tk):
                     messagebox.showinfo(APP_NAME, t("no_keywords_found", name=name), parent=self)
 
     # --- spin ---
+    def _button_clicked(self, event):
+        """A mouse click must not leave the focus on the button, or Space would press it again instead of spinning."""
+        if event.widget.winfo_toplevel() is self:
+            self.focus_set()
+
     def _key_spin(self, event):
         # keep the normal behavior in text fields and on buttons that have keyboard focus
         if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, tk.Spinbox, ttk.Spinbox,
