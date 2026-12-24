@@ -400,7 +400,11 @@ OTHER_HINTS |= GROUP_HINTS
 
 
 def _header_key(cell):
-    return "".join(p for p in _SEPARATORS.split(key(cell)) if p) or key(cell)
+    k = "".join(p for p in _SEPARATORS.split(key(cell)) if p) or key(cell)
+    for suffix in ("name", "이름", "명"):  # "category name" is a category
+        if k.endswith(suffix) and k[:-len(suffix)] in KEYWORD_HINTS | OTHER_HINTS:
+            return k[:-len(suffix)]
+    return k
 
 
 def _header_words(cell):
