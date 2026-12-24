@@ -282,10 +282,10 @@ def neighbor_cost(order, weights=NEIGHBOR_WEIGHTS, groups=None):
 
 
 def decode_bytes(data):
-    """Decode trying BOM, UTF-8, then CP949 (Korean Excel CSV). Returns (text, encoding)."""
+    """Decode trying BOM, UTF-8, CP949 (Korean Excel CSV), then Windows-1252. Returns (text, encoding)."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="ignore"), "UTF-16"  # ignore a cut-off last character
-    for enc, label in (("utf-8-sig", "UTF-8"), ("cp949", "CP949")):
+    for enc, label in (("utf-8-sig", "UTF-8"), ("cp949", "CP949"), ("cp1252", "Windows-1252")):
         try:
             return data.decode(enc), label
         except UnicodeDecodeError:

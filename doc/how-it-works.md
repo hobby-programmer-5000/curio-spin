@@ -112,7 +112,8 @@ The last row shows the fields do *not* settle into a predictable rotation like H
 1. A UTF-16 BOM means UTF-16.
 2. Otherwise try UTF-8 (BOM optional).
 3. Then CP949, the encoding Korean Excel uses for "CSV" files.
-4. If everything fails, Latin-1 (never fails).
+4. Then Windows-1252, used by Western Windows programs.
+5. If everything fails, Latin-1 (never fails).
 
 ### Delimiter
 `csv.Sniffer` chooses among `,` `;` tab `|`. If it can't decide, the most frequent of those characters is used.
