@@ -56,9 +56,13 @@ def _can_save(path):
         return False
 
 
+def app_dir():
+    return os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+
+
 def data_path():
     """Portable: save next to the executable, or under %APPDATA% if that folder is not writable."""
-    base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+    base = app_dir()
     path = os.path.join(base, DATA_FILE)
     if _can_save(path):
         return path
@@ -874,8 +878,11 @@ class App(tk.Tk):
 
     # --- persistence ---
     def _load(self):
+        source = self.data_file
+        if not os.path.exists(source):  # first start under %APPDATA%: take over a read-only file next to the app
+            source = os.path.join(app_dir(), DATA_FILE)
         try:
-            with open(self.data_file, encoding="utf-8") as fh:
+            with open(source, encoding="utf-8") as fh:
                 d = json.load(fh)
             self.store.load(d)
             self.auto_exclude.set(bool(d.get("auto_exclude", True)))
