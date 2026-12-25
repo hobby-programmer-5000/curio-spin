@@ -282,6 +282,22 @@ class ParseTest(unittest.TestCase):
         for s in ("Schindler\u2019s List", "\u201cHeroes\u201d \u2013 Don\u2019t"):
             self.assertEqual(core.decode_bytes(s.encode("cp1252")), (s, "Windows-1252"))
 
+    def test_first_keyword_that_ends_in_code(self):
+        rest = ",Software\nLow-code,Software\nWebhook,Software\nServerless,Cloud\nRegion,Cloud\nBucket,Cloud\n"
+        for first in ("No-code", "Source code", "Time value"):
+            lay = core.detect_layout(core.read_csv_rows(first + rest)[0])
+            self.assertEqual((lay.has_header, lay.selected, lay.group_col), (False, [0], 1), first)
+
+    def test_title_row_above_names_with_a_remark(self):
+        rows, _ = core.read_csv_rows("영화 목록\ntitle_ko,note_ko\nDune\nEmma\nTango,재관람\n")
+        lay = core.detect_layout(rows)
+        self.assertEqual((lay.skip_top, lay.has_header, lay.selected), (1, True, [0]))
+
+    def test_header_names_in_other_languages(self):
+        for first in ("title_fr,genre_fr", "title_zh_cn,genre_zh_cn", "title_en_us,genre_en_us"):
+            lay = core.detect_layout(core.read_csv_rows(first + "\nAmélie,Comédie\nIntouchables,Drame\n")[0])
+            self.assertEqual((lay.has_header, lay.selected), (True, [0]), first)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

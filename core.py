@@ -442,8 +442,23 @@ def _header_words(cell):
     return words
 
 
-# closing remarks of column names: "category code", "title_en", "분류코드"
-_REMARK = re.compile(r"([\s_-]+(code|key|value|ko|kr|kor|en|eng|ja|jp|zh|cn)|[\s_-]*(코드|값|영문|국문|한글))$", re.I)
+# closing remarks of column names: "title_en", "title_zh_cn", "제목 영문" / "category code", "분류코드"
+_MARK = r"(?!(?:id|no)(?![a-z]))[a-z]{2}"  # any language, but not "topic_id" or "item_no"
+_LANGUAGE = re.compile(rf"([\s_-]+(ko|kr|kor|en|eng|ja|jp|zh|cn)|_{_MARK}([_-]{_MARK})?|[\s_-]*(영문|국문|한글))$", re.I)
+_CODE = re.compile(r"([\s_-]+(code|key|value)|[\s_-]*(코드|값))$", re.I)
+
+
+def is_header_cell(cell, alone):
+    """is_header_name(), also for a name with a closing remark. Without an underscore the remark only counts next to
+    other cells, and a code or value only after a keyword or category name ("No-code" and "Time value" are keywords)."""
+    if is_header_name(cell):
+        return True
+    if alone and "_" not in cell:
+        return False
+    if is_header_name(_LANGUAGE.sub("", cell)):
+        return True
+    name = _CODE.sub("", cell)
+    return is_header_name(name) and ("_" in cell or not set(_header_words(name)[-1:]) & (OTHER_HINTS - GROUP_HINTS))
 
 
 def is_header_name(cell):
@@ -572,7 +587,7 @@ def detect_layout(rows):
     body_width = Counter(len(r) for r in filled_rows).most_common(1)[0][0]
 
     names = next((r for r in rows[:10] if sum(1 for c in r if c) >= 2), [])
-    if names and all(is_header_name(c) for c in names if c):
+    if names and all(is_header_cell(c, alone=False) for c in names if c):
         body_width = max(body_width, 2)
 
     # skip blank rows and (in multi-column CSVs) single-cell title rows at the top
@@ -589,7 +604,7 @@ def detect_layout(rows):
     first = rows[skip]
     body = [r for r in rows[skip + 1:] if any(r)][:300]
     names = [c for c in first if c]
-    has_header = any(is_header_name(c) or (len(names) > 1 or "_" in c) and is_header_name(_REMARK.sub("", c)) for c in names)
+    has_header = any(is_header_cell(c, alone=len(names) == 1) for c in names)
     if not has_header and body:
         # a text cell on top of a column that is mostly numbers/dates/links is a header
         for ci, c in enumerate(first):
