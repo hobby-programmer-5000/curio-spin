@@ -425,8 +425,9 @@ class CsvImportDialog(_Dialog):
         has_header = self.header_var.get()
         prev = {i for i, v in enumerate(self.col_vars) if v.get()}
         cols = core.analyze_columns(self.rows, skip, has_header)
-        selected = prev or set(core.auto_select(cols, has_header))
         group = self.group_index()
+        auto = set(core.auto_select(cols, has_header))
+        selected = prev or auto - {group} or auto
         if group is None and not prev:
             group = core.detect_group_column(cols, selected, has_header)
         self._build_columns(cols, selected, group)
