@@ -353,6 +353,12 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows('No, Title, Year\n1, "Paris, Texas" (film), 1984\n2, Dune, 2021\n')
         self.assertEqual(rows, [["No", "Title", "Year"], ["1", "Paris, Texas (film)", "1984"], ["2", "Dune", "2021"]])
 
+    def test_short_year_dates_with_dots(self):
+        self.assertEqual([core.cell_kind(v) for v in ("5.1.26", "5-1-26", "5.1.26 14:30", "1.5.2", "1.26.10")],
+                         ["date", "date", "date", "text", "text"])
+        lay = core.detect_layout(core.read_csv_rows("Titel;Datum\nDune;5.1.26\nEmma;12.1.26\nTides;3.2.26\nTango;8.2.26\n")[0])
+        self.assertEqual((lay.has_header, lay.selected), (True, [0]))
+
     def test_delimiter_inside_quotes_of_several_lines(self):
         rows, delim = core.read_csv_rows('Topic,Notes\nKind of Blue,"1959; modal;\njazz; trumpet"\nHamlet\nDune\nTides\n')
         self.assertEqual((delim, rows[:2]), (",", [["Topic", "Notes"], ["Kind of Blue", "1959; modal; jazz; trumpet"]]))
