@@ -407,10 +407,15 @@ def _header_key(cell):
     return k
 
 
+_JOINED = re.compile(r"\b(song|book|movie|film|album|game|post|page|video|blog|search|main|sub|hash)"
+                     r"(?=(title|topic|tag|term|keyword|category|categorie|genre|name)s?\b)", re.I)
+
+
 def _header_words(cell):
     """Words of a header name, without a closing remark ("Topic (EN)") and numbers."""
     s = re.sub(r"\s*\([^()]*\)$", "", clean(cell))
     s = re.sub(r"(?<=[a-z])(?=[A-Z])|\d+", " ", s)  # createdDate, Topic1
+    s = _JOINED.sub(r"\1 ", s)  # songtitle, hashtags
     hints = KEYWORD_HINTS | OTHER_HINTS
     words = []
     for w in _SEPARATORS.split(s.casefold()):

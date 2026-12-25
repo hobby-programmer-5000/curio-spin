@@ -243,6 +243,13 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows("Time code\nDune\nEmma\n")
         self.assertFalse(core.detect_layout(rows).has_header)
 
+    def test_joined_header_names(self):
+        rows, _ = core.read_csv_rows("id,songtitle,artist\n1,Yesterday,Beatles\n2,Imagine,Lennon\n")
+        self.assertEqual(core.detect_layout(rows).selected, [1])
+        for first, header in (("Hashtags", True), ("Subcategories", True), ("Garfield", False), ("Entitled", False)):
+            rows, _ = core.read_csv_rows(first + "\nKeats\nByron\n")
+            self.assertEqual(core.detect_layout(rows).has_header, header, first)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
