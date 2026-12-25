@@ -945,6 +945,10 @@ class App(tk.Tk):
 
     def _keep_unreadable(self, path, err):
         """Set the unreadable data file aside so that the next save does not destroy it."""
+        if path != self.data_file:  # next to the app, while saving goes to %APPDATA%: moving it would change that
+            msg = t("err_data_kept", path=path, err=err)
+            self.after_idle(lambda: messagebox.showwarning(APP_NAME, msg, parent=self))
+            return
         backup, n = path + ".bak", 1
         while os.path.exists(backup):
             n += 1
@@ -953,8 +957,8 @@ class App(tk.Tk):
             os.rename(path, backup)
             msg = t("err_data_kept", path=backup, err=err)
         except OSError:
-            self.can_save = path != self.data_file  # saving under %APPDATA% does not touch a file next to the app
-            msg = t("err_data_kept" if self.can_save else "err_data_locked", path=path, err=err)
+            self.can_save = False
+            msg = t("err_data_locked", path=path, err=err)
         self.after_idle(lambda: messagebox.showwarning(APP_NAME, msg, parent=self))
 
     def save(self):
