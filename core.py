@@ -42,8 +42,9 @@ def clean(s):
 
 
 def search_form(s):
-    """For the search box: ignores case and joiners."""
-    return _JOINERS.sub("", s).casefold()
+    """For the search box: ignores the same differences as key(), but keeps surrounding quotes."""
+    s = unicodedata.normalize("NFKC", _ZERO_WIDTH.sub("", s))
+    return _WS.sub(" ", s).strip().casefold()
 
 
 def key(s):

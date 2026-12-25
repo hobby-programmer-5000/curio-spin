@@ -362,6 +362,11 @@ class ParseTest(unittest.TestCase):
     def test_quotes_that_are_no_pair(self):
         self.assertEqual(core.clean("'Tis the season for 'joy'"), "'Tis the season for 'joy'")
 
+    def test_search_form(self):
+        for query, word in (("\u1109\u1161\u1100\u116a", "사과"), ("Ｂｉｇ", "Big Bang"), ("Big\u200b Bang", "Big Bang"),
+                            ("big  bang", "Big Bang"), ('"heroes"', '"Heroes" vs "Villains"')):
+            self.assertIn(core.search_form(query), core.search_form(word))
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
