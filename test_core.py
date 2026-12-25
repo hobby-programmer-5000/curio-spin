@@ -362,6 +362,11 @@ class ParseTest(unittest.TestCase):
     def test_quotes_that_are_no_pair(self):
         self.assertEqual(core.clean("'Tis the season for 'joy'"), "'Tis the season for 'joy'")
 
+    def test_decode_western_letters_that_look_korean(self):
+        for s in ("Schindler\u2019s List\r\n\u00c5land\r\n", "Hors d\u2019\u0153uvre"):
+            self.assertEqual(core.decode_bytes(s.encode("cp1252")), (s, "Windows-1252"))
+        self.assertEqual(core.decode_bytes("論語\n".encode("cp949")), ("論語\n", "CP949"))
+
     def test_search_form(self):
         for query, word in (("\u1109\u1161\u1100\u116a", "사과"), ("Ｂｉｇ", "Big Bang"), ("Big\u200b Bang", "Big Bang"),
                             ("big  bang", "Big Bang"), ('"heroes"', '"Heroes" vs "Villains"')):

@@ -296,8 +296,8 @@ def decode_bytes(data):
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="ignore"), "UTF-16"  # ignore a cut-off last character
     for enc, label in (("utf-8-sig", "UTF-8"), ("cp949", "CP949"), ("cp1252", "Windows-1252")):
-        if label == "CP949" and not re.search(rb"[^\x00-\x7f\x85\x91-\x97]", data):
-            continue  # only curly quotes, dashes or an ellipsis: not Korean
+        if label == "CP949" and not re.search(rb"[\xa1-\xfe]{2}", data):
+            continue  # Korean text has such pairs; "’s", "Ål" or "’œ" alone only look like rare syllables
         try:
             return data.decode(enc), label
         except UnicodeDecodeError:
