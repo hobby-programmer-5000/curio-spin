@@ -432,8 +432,9 @@ def _header_key(cell):
     return k
 
 
-_JOINED = re.compile(r"\b(song|book|movie|film|album|game|post|page|video|blog|search|main|sub|hash)"
-                     r"(?=(title|topic|tag|term|keyword|category|categorie|genre|name)s?\b)", re.I)
+# "sub" only before a category: a subtitle or subtopic is no title or topic
+_JOINED = re.compile(r"(?<![a-z])(song|book|movie|film|album|game|post|page|video|blog|search|main|sub(?=categor|genre)|hash)"
+                     r"(?=(title|topic|tag|term|keyword|category|categorie|genre|name)s?(?![a-z]))", re.I)
 
 
 def _header_words(cell):
@@ -482,25 +483,42 @@ def is_header_name(cell):
             or (len(words) <= 3 and len(words[-1]) > 3 and words[-1] in hints))
 
 
+# a name or tag of something: "main category name", "price tags", "카테고리태그"
+_NAME_OF = re.compile(r"(\S+?) ?(name|이름|tags?|태그)$")
+
+
+def _is_group_name(cell):
+    """Whether a header is "Group Name", "Class Name" or "그룹명": the keywords (bands) or their field (school classes)."""
+    cell = _LANGUAGE.sub("", cell)
+    return _header_key(cell) in ("group", "그룹", "class") and bool(re.search(r"(name|이름|명)[\W_]*$", key(cell)))
+
+
 def hint_class(cell):
-    """Whether a header name looks like a keyword column ('kw'), an unrelated column ('other'), or unknown (None)."""
+    """Whether a header name looks like a keyword column ('kw'), one only if there is no better column ('maybe'),
+    an unrelated column ('other'), or unknown (None)."""
+    cell = _LANGUAGE.sub("", cell)  # "category_name_en"
     k = _header_key(cell)
     if not k:
         return None
     if k in KEYWORD_HINTS:
         return "kw"
     if k in OTHER_HINTS:
-        return "other"
+        return "maybe" if _is_group_name(cell) else "other"
+    words = _header_words(cell)
+    m = _NAME_OF.search(" ".join(words))
+    if m:
+        of = {h for h in OTHER_HINTS if m[1] == h or not h.isascii() and m[1].endswith(h)}
+        if of:  # tags and names of categories are no keywords, but a "boy group name" can be one
+            return "other" if m[2] not in ("name", "이름") or of & (GROUP_HINTS - {"group", "그룹", "class"}) else "maybe"
+        if m[1] in ("hash", "해시"):
+            return "maybe"
     # in Korean compound nouns the head word comes last, so the hint ending last wins (English hints: whole words only)
     best = None
-    words = _header_words(cell)
-    if len(words) > 1 and words[-1] in ("name", "이름") and words[-2] in OTHER_HINTS:  # "main category name"
-        return "other"
     k = "".join(words)
     ends = {w: len("".join(words[:i + 1])) for i, w in enumerate(words)}
     for hints, cls in ((KEYWORD_HINTS, "kw"), (OTHER_HINTS, "other")):
         for h in hints:
-            if len(h) < 2 or h == "tag" and any(w in OTHER_HINTS for w in words):  # "price tag"
+            if len(h) < 2:
                 continue
             pos = ends.get(h, 0) - len(h) if h.isascii() else k.rfind(h)
             if pos >= 0:
@@ -574,15 +592,22 @@ def analyze_columns(rows, skip_top, has_header):
 
 
 def auto_select(columns, has_header):
+    usable = [c for c in columns if c.filled and c.text_ratio >= 0.6 and c.avg_len <= 40]
     if has_header:
-        kw = [c.index for c in columns if hint_class(c.header) == "kw"]
-        if kw:
-            return kw
-    sel = [
-        c.index for c in columns
-        if c.filled and c.text_ratio >= 0.6 and c.avg_len <= 40
-        and not (has_header and hint_class(c.header) == "other")
-    ]
+        for cls in ("kw", "maybe"):
+            named = [c.index for c in columns if hint_class(c.header) == cls and not _is_group_name(c.header)]
+            if named:
+                return named
+        # a "class name" is the field if another column has more different values, or as many and comes first ("Student")
+        def rank(c):
+            return c.distinct, -c.index
+
+        others = [c for c in columns if c.filled and c.text_ratio >= 0.6 and hint_class(c.header) is None]  # long texts too
+        group = max((c for c in usable if _is_group_name(c.header)), key=rank, default=None)
+        if group and all(rank(group) > rank(c) for c in others):
+            return [group.index]
+        usable = [c for c in usable if hint_class(c.header) is None]
+    sel = [c.index for c in usable]
     if not sel and columns:
         best = max(columns, key=lambda c: (c.words, c.kinds["text"], -c.index))  # time ranges only without other text
         sel = [best.index]
@@ -628,7 +653,8 @@ def detect_layout(rows):
     columns = analyze_columns(rows, skip, has_header)
     selected = auto_select(columns, has_header)
     group = detect_group_column(columns, selected, has_header)
-    if group is None and len(selected) > 1 and not (has_header and any(hint_class(c.header) == "kw" for c in columns)):
+    named = has_header and any(hint_class(c.header) in ("kw", "maybe") for c in columns if c.index in selected)
+    if group is None and len(selected) > 1 and not named:
         # the keyword columns were only guessed: one with repeated values is the field
         group = detect_group_column([c for c in columns if c.index in selected], [], has_header)
         selected = [i for i in selected if i != group]

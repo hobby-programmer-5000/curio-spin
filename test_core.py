@@ -302,6 +302,53 @@ class ParseTest(unittest.TestCase):
             lay = core.detect_layout(core.read_csv_rows(text)[0])
             self.assertEqual((lay.has_header, lay.selected), (True, [1]), text)
 
+    def test_subtitle_and_hashtag_columns(self):
+        for first in ("id,title,subtitle", "id,title,hashtags", "id,hashtags,count", "id,topic,subtopic"):
+            rows, _ = core.read_csv_rows(first + "\n1,Sapiens,A Brief History of Humankind\n2,Cosmos,A Personal Voyage\n")
+            self.assertEqual(core.detect_layout(rows).selected, [1], first)
+        rows, _ = core.read_csv_rows("번호,해시태그1,해시태그2\n1,여행,맛집\n2,카페,맛집\n3,바다,일상\n4,등산,일상\n5,독서,맛집\n6,영화,일상\n")
+        lay = core.detect_layout(rows)
+        self.assertEqual((lay.selected, lay.group_col), ([1, 2], None))  # repeated hashtags are no field
+
+    def test_group_name_column(self):
+        for first, selected in (("번호,아이돌 그룹 이름,소속사", [1]), ("Rank,Boy Group Name,Agency", [1]), ("제목,아이돌 그룹 이름,소속사", [0])):
+            rows, _ = core.read_csv_rows(first + "\n1,방탄소년단,하이브\n2,에스파,SM\n")
+            self.assertEqual(core.detect_layout(rows).selected, selected, first)
+
+    def test_group_name_of_two_words(self):
+        for first in ("Group Name,Country", "Class Name,Country", "그룹 이름,소속사", "그룹명,소속사"):
+            rows, _ = core.read_csv_rows(first + "\nBTS,Korea\nABBA,Sweden\nQueen,UK\nOasis,UK\n")
+            lay = core.detect_layout(rows)
+            self.assertEqual((lay.has_header, lay.selected, lay.group_col), (True, [0], None), first)
+            self.assertEqual(core.extract_keywords(rows, lay.skip_top, lay.has_header, lay.selected),
+                             ["BTS", "ABBA", "Queen", "Oasis"])
+        # the group is the field next to a keyword column, or to a column with more different values
+        for first in ("Student,Class Name", "Topic,Group Name", "주제,그룹명", "student_en,class_name_en"):
+            rows, _ = core.read_csv_rows(first + "\n" + "".join(f"Name {i}x,Class {'abc'[i % 3]}\n" for i in range(6)))
+            self.assertEqual(core.detect_layout(rows).selected, [0], first)
+        self.assertEqual(core.detect_layout(core.read_csv_rows("Student,Class Name\nKim,Red\nLee,Blue\n")[0]).selected, [0])
+        lay = core.detect_layout(core.read_csv_rows("Class Name,Student\n" + "".join(f"Class {'abc'[i % 3]},Name {i}x\n" for i in range(6)))[0])
+        self.assertEqual((lay.selected, lay.group_col), ([1], 0))
+        # a long text is compared too, and only one of two such columns is taken
+        for text in ("Question,Class Name\n" + "".join(f"{q} did the Roman Empire fall in the fifth century?,Class {'AB'[i % 2]}\n"
+                                                       for i, q in enumerate(("Why", "How", "When", "Where"))),
+                     "Group Name,Class Name\nRed Team,Class A\nBlue Team,Class B\nGreen Team,Class A\nGold Team,Class B\n"):
+            lay = core.detect_layout(core.read_csv_rows(text)[0])
+            self.assertEqual((lay.selected, lay.group_col), ([0], 1), text)
+        self.assertEqual([core.hint_class(h) for h in ("Group", "그룹", "Class", "Group Name")], ["other", "other", "other", "maybe"])
+
+    def test_category_names_with_underscores(self):
+        for first in ("product_name,subcategory_name", "title_en,category_name_en", "title_ko,category_name_ko"):
+            rows, _ = core.read_csv_rows(first + "\nSofa,Seating\nLamp,Lighting\n")
+            self.assertEqual(core.detect_layout(rows).selected, [0], first)
+        self.assertEqual(core.hint_class("topic_en_id"), "other")
+
+    def test_tags_after_another_name(self):
+        for first in ("Topic,Category Tags", "제목,카테고리 태그", "제목,카테고리태그"):
+            rows, _ = core.read_csv_rows(first + "\nDune,SF\nEmma,Romance\n")
+            self.assertEqual(core.detect_layout(rows).selected, [0], first)
+        self.assertEqual([core.hint_class(h) for h in ("Tags", "Topic Tags", "인기 태그")], ["kw", "kw", "kw"])
+
     def test_title_row_above_names_with_a_remark(self):
         rows, _ = core.read_csv_rows("영화 목록\ntitle_ko,note_ko\nDune\nEmma\nTango,재관람\n")
         lay = core.detect_layout(rows)
