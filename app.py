@@ -725,10 +725,10 @@ class App(tk.Tk):
 
     # --- lists ---
     def refresh_lists(self):
-        q = self.filter_var.get().strip().casefold()
+        q = core.search_form(self.filter_var.get().strip())
         for lb, items, label, title in ((self.cand_list, self.store.candidates, self.cand_label, t("candidates")),
                                         (self.excl_list, self.store.excluded, self.excl_label, t("excluded"))):
-            view = [w for w in items if q in self.store.label(w).casefold()] if q else list(items)
+            view = [w for w in items if q in core.search_form(self.store.label(w))] if q else list(items)
             top = lb.nearest(0) if q == getattr(lb, "query", q) else 0
             lb.delete(0, "end")
             for w in view:

@@ -40,6 +40,11 @@ def clean(s):
     return s
 
 
+def search_form(s):
+    """For the search box: ignores case and joiners."""
+    return _JOINERS.sub("", s).casefold()
+
+
 def key(s):
     """Duplicate-check key (ignores case, extra spaces, full-width forms and zero-width characters)."""
     return clean(_JOINERS.sub("", str(s))).casefold()
