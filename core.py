@@ -316,6 +316,12 @@ def parse_txt(text):
     return split_manual("\n".join(lines), split_commas=len(lines) <= 1)
 
 
+def _csv_rows(text, d):
+    """csv.reader rows, also for quoted cells after a space (1, "Paris, Texas")."""
+    text = re.sub(rf'(^|[\r\n]|{re.escape(d)}) +(?="[^"]*(?:""[^"]*)*" *(?:{re.escape(d)}|[\r\n]|$))', r"\1", text)
+    return csv.reader(io.StringIO(text, newline=None), delimiter=d)
+
+
 def detect_delimiter(text):
     """The delimiter that splits the largest share of rows into the same number (2 or more) of cells.
     On a tie the comma wins, unless the commas look like part of the text ("Dvorak, Antonin", "1,50")."""
@@ -326,7 +332,7 @@ def detect_delimiter(text):
     commas_in_text = not re.search(r",(?! )(?<!\d,(?=\d))", sample)
     for d in ";\t|," if commas_in_text else ",;\t|":
         try:
-            widths = [len(r) for r in csv.reader(io.StringIO(sample, newline=None), delimiter=d, skipinitialspace=True) if r]
+            widths = [len(r) for r in _csv_rows(sample, d) if r]
         except csv.Error:
             continue
         width, count = Counter(widths).most_common(1)[0] if widths else (0, 0)
@@ -345,7 +351,7 @@ def read_csv_rows(text, delimiter=None):
     if delimiter is None:
         delimiter = detect_delimiter(text)
     rows = []
-    for r in csv.reader(io.StringIO(text, newline=None), delimiter=delimiter, skipinitialspace=True):
+    for r in _csv_rows(text, delimiter):
         r = [clean(c) for c in r]
         while r and not r[-1]:
             r.pop()

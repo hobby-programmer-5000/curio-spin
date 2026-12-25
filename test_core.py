@@ -266,6 +266,12 @@ class ParseTest(unittest.TestCase):
     def test_delimiter_inside_quotes(self):
         self.assertEqual(core.read_csv_rows('Topic,Notes\nKind of Blue,"1959; modal; jazz; trumpet"\nHamlet\nDune\nTides\n')[1], ",")
 
+    def test_quotes_inside_a_cell_after_a_space(self):
+        rows, _ = core.read_csv_rows('No, Keyword, Field\n1, "Weird Al" Yankovic, Music\n2, "a ""b"", c", Film\n')
+        self.assertEqual([r[1] for r in rows], ["Keyword", '"Weird Al" Yankovic', 'a "b", c'])
+        rows, _ = core.read_csv_rows('Topic, Note\nApple, "unclosed\nBear, x\nCat, y\n')
+        self.assertEqual(len(rows), 4)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
