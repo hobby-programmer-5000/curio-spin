@@ -32,8 +32,11 @@ def clean(s):
     s = _ZERO_WIDTH.sub(lambda m: m[0] if _JOINERS.match(m[0]) else "", _BROKEN.sub("", str(s)))
     s = unicodedata.normalize("NFKC", s)
     s = _WS.sub(" ", s).strip()
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'" and s[0] not in _APOSTROPHE.sub("", s[1:-1]):
-        s = s[1:-1].strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+        inner = _APOSTROPHE.sub("", s[1:-1])
+        i = inner.find(s[0])
+        if i < 0 or re.match(r"\s\S", inner[max(i - 1, 0):i] + inner[i + 1:i + 2]):  # none inside, or it opens a word
+            s = s[1:-1].strip()
     return s
 
 
