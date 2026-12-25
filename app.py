@@ -391,6 +391,7 @@ class CsvImportDialog(_Dialog):
             raw.update_idletasks()
             raw.configure(width=min(raw.winfo_reqwidth(), self.winfo_screenwidth() // 2), height=raw.winfo_reqheight())
             raw.grid_propagate(False)
+            self.maxsize(self.winfo_screenwidth(), self.winfo_screenheight() - int(80 * master.s))  # title bar and taskbar
             self.show()
         else:
             self.destroy()
