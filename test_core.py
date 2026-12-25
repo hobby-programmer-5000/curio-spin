@@ -278,6 +278,10 @@ class ParseTest(unittest.TestCase):
     def test_short_year_dates(self):
         self.assertEqual([core.cell_kind(v) for v in ("1/5/26", "12/25/26", "9/11")], ["date", "date", "text"])
 
+    def test_decode_curly_apostrophe(self):
+        for s in ("Schindler\u2019s List", "\u201cHeroes\u201d \u2013 Don\u2019t"):
+            self.assertEqual(core.decode_bytes(s.encode("cp1252")), (s, "Windows-1252"))
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
