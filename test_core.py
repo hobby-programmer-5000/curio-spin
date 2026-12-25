@@ -288,6 +288,20 @@ class ParseTest(unittest.TestCase):
             lay = core.detect_layout(core.read_csv_rows(first + rest)[0])
             self.assertEqual((lay.has_header, lay.selected, lay.group_col), (False, [0], 1), first)
 
+    def test_time_range_column(self):
+        for first in ("시간대,과목", "Slot,Subject"):
+            lay = core.detect_layout(core.read_csv_rows(first + "\n10:00-12:00,수학\n13:00-15:00,영어\n")[0])
+            self.assertEqual((lay.has_header, lay.selected), (True, [1]), first)
+        for text in ("10:00-12:00\n13:00-15:00\n", "번호,시간대\n1,10:00-12:00\n2,13:00-15:00\n"):  # nothing else to import
+            rows, _ = core.read_csv_rows(text)
+            lay = core.detect_layout(rows)
+            self.assertEqual(core.extract_keywords(rows, lay.skip_top, lay.has_header, lay.selected), ["10:00-12:00", "13:00-15:00"])
+        for text in ("시간대,강연\n10:00-12:00,Introduction to the History of Western Classical Music\n"
+                     "13:00-15:00,A Beginner's Guide to Contemporary Korean Literature\n",
+                     "시간,메모\n10:00-12:00,회의\n13:00-15:00,점검\n"):  # long texts, or a name unrelated to keywords
+            lay = core.detect_layout(core.read_csv_rows(text)[0])
+            self.assertEqual((lay.has_header, lay.selected), (True, [1]), text)
+
     def test_title_row_above_names_with_a_remark(self):
         rows, _ = core.read_csv_rows("영화 목록\ntitle_ko,note_ko\nDune\nEmma\nTango,재관람\n")
         lay = core.detect_layout(rows)

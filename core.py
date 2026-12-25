@@ -374,6 +374,8 @@ _DATE = re.compile(
     r"|\d{1,2}\s?[-./]\s?\d{1,2}\s?[-./]\s?\d{4}|\d{1,2}/\d{1,2}/\d{2})?((?<=\d)T|\s*)"
     r"((오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2}([.,]\d+)?)?\s*([AP]M)?\s*(?(1)(Z|[+-]\d{2}:?\d{2})?))?$", re.I
 )
+_TIME = r"(오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2})?\s*([AP]M)?"
+_TIME_RANGE = re.compile(rf"^{_TIME}\s*[-–~]\s*{_TIME}$", re.I)
 _MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august" \
          r"|september|october|november|december)"
 # 5-Jan-26, Jan 5, 2026, 2026-01, 2026년 1월
@@ -393,6 +395,12 @@ def cell_kind(v):
     if _URL.match(v):
         return "url"
     return "text"
+
+
+def _is_word(v):
+    """Whether a cell looks like a keyword or a name when judging a column. A time range ("10:00-12:00") is text,
+    so a list of them can be imported, but next to other columns it is no keyword, like a date."""
+    return cell_kind(v) == "text" and not _TIME_RANGE.match(v.strip())
 
 
 # Header name hints: names of keyword columns / names of columns unrelated to keywords.
@@ -509,6 +517,7 @@ class ColumnInfo:
     kinds: Counter = field(default_factory=Counter)
     avg_len: float = 0.0
     distinct: int = 0
+    words: int = 0  # text cells without time ranges
 
     @property
     def filled(self):
@@ -516,7 +525,7 @@ class ColumnInfo:
 
     @property
     def text_ratio(self):
-        return self.kinds["text"] / self.filled if self.filled else 0.0
+        return self.words / self.filled if self.filled else 0.0
 
     def dominant_kind(self):
         """'num' / 'date' / 'url' / 'text', or 'empty' for a column with no values."""
@@ -554,6 +563,7 @@ def analyze_columns(rows, skip_top, has_header):
         for r in body:
             v = r[ci] if ci < len(r) else ""
             info.kinds[cell_kind(v)] += 1
+            info.words += _is_word(v)
             if v:
                 lens.append(len(v))
                 values.add(key(v))
@@ -574,7 +584,7 @@ def auto_select(columns, has_header):
         and not (has_header and hint_class(c.header) == "other")
     ]
     if not sel and columns:
-        best = max(columns, key=lambda c: (c.kinds["text"], -c.index))
+        best = max(columns, key=lambda c: (c.words, c.kinds["text"], -c.index))  # time ranges only without other text
         sel = [best.index]
     return sel
 
@@ -608,10 +618,10 @@ def detect_layout(rows):
     if not has_header and body:
         # a text cell on top of a column that is mostly numbers/dates/links is a header
         for ci, c in enumerate(first):
-            if cell_kind(c) != "text":
+            if not _is_word(c):
                 continue
-            kinds = [cell_kind(r[ci]) for r in body if ci < len(r) and r[ci]]
-            if kinds and sum(k != "text" for k in kinds) / len(kinds) >= 0.8:
+            words = [_is_word(r[ci]) for r in body if ci < len(r) and r[ci]]
+            if words and words.count(False) / len(words) >= 0.8:
                 has_header = True
                 break
 
