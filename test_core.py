@@ -1,5 +1,7 @@
+import os
 import random
 import statistics
+import sys
 import time
 import unittest
 
@@ -385,6 +387,13 @@ class ParseTest(unittest.TestCase):
         for query, word in (("\u1109\u1161\u1100\u116a", "사과"), ("Ｂｉｇ", "Big Bang"), ("Big\u200b Bang", "Big Bang"),
                             ("big  bang", "Big Bang"), ('"heroes"', '"Heroes" vs "Villains"')):
             self.assertIn(core.search_form(query), core.search_form(word))
+
+    def test_check_samples_with_other_punctuation(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+        from check_samples import check
+        self.assertEqual(check(["Hundred Years War"], ["Hundred Years' War"], 0.45),
+                         ([], [], [], [(1.0, "Hundred Years' War", "Hundred Years War")], []))
+        self.assertEqual(check(["Big Bang"], ["Big-Bang"], 0.45), (["Big-Bang"], [], [], [], []))
 
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])

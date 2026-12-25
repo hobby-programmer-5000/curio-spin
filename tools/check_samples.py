@@ -42,8 +42,8 @@ def same_form(keyword):
 
 
 def check(reference, sample, threshold):
-    ref = [(k, core.features(k)) for k in reference]
-    ref_forms = {same_form(k) for k in reference}
+    ref = [(k, core.features(k), same_form(k)) for k in reference]
+    ref_forms = {ref_form for _, _, ref_form in ref}
     exact, contained, partial, similar, seen, dups = [], [], [], [], set(), []
     for s in sample:
         form = same_form(s)
@@ -53,13 +53,13 @@ def check(reference, sample, threshold):
         fs = core.features(s)
         if form in ref_forms:
             exact.append(s)
-        for r, fr in ref:
+        for r, fr, ref_form in ref:
             a, b = fs.compact, fr.compact
             if a != b and len(a) >= 2 and len(b) >= 2 and (a in b or b in a):
                 whole_words = fs.tokens and fr.tokens and (fs.tokens <= fr.tokens or fr.tokens <= fs.tokens)
                 (contained if whole_words else partial).append((s, r))
             score = core.similarity_f(fs, fr)
-            if threshold <= score < 1.0:
+            if score >= threshold and form != ref_form:  # 1.00: only the punctuation differs
                 similar.append((score, s, r))
     similar.sort(reverse=True)
     return exact, contained, partial, similar, dups
