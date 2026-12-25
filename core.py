@@ -35,7 +35,8 @@ def clean(s):
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
         inner = _APOSTROPHE.sub("", s[1:-1])
         i = inner.find(s[0])
-        if i < 0 or re.match(r"\s\S", inner[max(i - 1, 0):i] + inner[i + 1:i + 2]):  # none inside, or it opens a word
+        # none inside, or pairs of them and the first one opens a word (not in 'Tis the season for 'joy')
+        if i < 0 or inner.count(s[0]) % 2 == 0 and re.match(r"\s\S", inner[max(i - 1, 0):i] + inner[i + 1:i + 2]):
             s = s[1:-1].strip()
     return s
 

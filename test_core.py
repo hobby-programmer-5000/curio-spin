@@ -359,6 +359,9 @@ class ParseTest(unittest.TestCase):
             lay = core.detect_layout(core.read_csv_rows(first + "\nAmélie,Comédie\nIntouchables,Drame\n")[0])
             self.assertEqual((lay.has_header, lay.selected), (True, [0]), first)
 
+    def test_quotes_that_are_no_pair(self):
+        self.assertEqual(core.clean("'Tis the season for 'joy'"), "'Tis the season for 'joy'")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
