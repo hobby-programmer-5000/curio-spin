@@ -365,7 +365,7 @@ _NUM = re.compile(r"^[+-]?((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|(\d{1,3}(\.\d{3})+|\d+
 _DATE = re.compile(
     r"^(\d{2,4}\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2}\s?일?\.?"
     r"|\d{1,2}\s?[-./]\s?\d{1,2}\s?[-./]\s?\d{4})?((?<=\d)T|\s*)"
-    r"((오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2}([.,]\d+)?)?\s*([AP]M)?\s*(Z|[+-]\d{2}:?\d{2})?)?$", re.I
+    r"((오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2}([.,]\d+)?)?\s*([AP]M)?\s*(?(1)(Z|[+-]\d{2}:?\d{2})?))?$", re.I
 )
 _MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august" \
          r"|september|october|november|december)"

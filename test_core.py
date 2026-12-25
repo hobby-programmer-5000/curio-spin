@@ -272,6 +272,9 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows('Topic, Note\nApple, "unclosed\nBear, x\nCat, y\n')
         self.assertEqual(len(rows), 4)
 
+    def test_time_range_is_text(self):
+        self.assertEqual([core.cell_kind(v) for v in ("10:00-12:00", "10:00", "2026-01-02 10:00+09:00")], ["text", "date", "date"])
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
