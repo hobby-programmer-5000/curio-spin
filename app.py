@@ -543,10 +543,11 @@ class App(tk.Tk):
         super().__init__()
         self.title(APP_NAME)
         self.s = self.winfo_fpixels("1i") / 96.0
-        self.minsize(int(860 * self.s), int(560 * self.s))
-        w, h = int(1040 * self.s), int(660 * self.s)
+        sw = self.winfo_screenwidth()
         free = self.winfo_screenheight() - int(110 * self.s)  # without the title bar and the taskbar
-        self.geometry(f"{w}x{h}" if h <= free else f"{w}x{free}+{max(0, (self.winfo_screenwidth() - w) // 2)}+0")
+        self.minsize(min(int(860 * self.s), sw), min(int(560 * self.s), free))
+        w, h = min(int(1040 * self.s), sw), int(660 * self.s)
+        self.geometry(f"{w}x{h}" if h <= free and w < sw else f"{w}x{min(h, free)}+{(sw - w) // 2}+0")
 
         self.store = Store()
         self.sysrand = random.SystemRandom()  # picks the winner (OS randomness)
