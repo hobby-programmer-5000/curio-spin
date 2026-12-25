@@ -263,6 +263,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.clean('"The "Best" Movie"'), 'The "Best" Movie')
         self.assertEqual(core.clean("'Dogs' and 'Cats'"), "'Dogs' and 'Cats'")
 
+    def test_delimiter_inside_quotes(self):
+        self.assertEqual(core.read_csv_rows('Topic,Notes\nKind of Blue,"1959; modal; jazz; trumpet"\nHamlet\nDune\nTides\n')[1], ",")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])

@@ -334,7 +334,8 @@ def detect_delimiter(text):
             best, best_share = d, count / len(widths)
     if best:
         return best
-    counts = {d: sample.count(d) for d in ",;\t|"}  # no clear table: the most frequent character
+    plain = re.sub(r'"[^"\n]*"', "", sample)
+    counts = {d: plain.count(d) for d in ",;\t|"}  # no clear table: the most frequent character outside quotes
     best = max(counts, key=counts.get)
     return best if counts[best] else ","
 
