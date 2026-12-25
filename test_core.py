@@ -275,6 +275,9 @@ class ParseTest(unittest.TestCase):
     def test_time_range_is_text(self):
         self.assertEqual([core.cell_kind(v) for v in ("10:00-12:00", "10:00", "2026-01-02 10:00+09:00")], ["text", "date", "date"])
 
+    def test_short_year_dates(self):
+        self.assertEqual([core.cell_kind(v) for v in ("1/5/26", "12/25/26", "9/11")], ["date", "date", "text"])
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
