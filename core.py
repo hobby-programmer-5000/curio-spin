@@ -420,6 +420,10 @@ def _header_words(cell):
     return words
 
 
+# closing remarks of column names: "category code", "title_en", "분류코드"
+_REMARK = re.compile(r"([\s_-]+(code|key|value|ko|kr|kor|en|eng|ja|jp|zh|cn)|[\s_-]*(코드|값|영문|국문|한글))$", re.I)
+
+
 def is_header_name(cell):
     """Stricter than hint_class(): whether the cell is a column name, not a keyword that contains a hint ("Time travel")."""
     if not hint_class(cell):
@@ -560,7 +564,8 @@ def detect_layout(rows):
 
     first = rows[skip]
     body = [r for r in rows[skip + 1:] if any(r)][:300]
-    has_header = any(is_header_name(c) for c in first if c)
+    names = [c for c in first if c]
+    has_header = any(is_header_name(c) or (len(names) > 1 or "_" in c) and is_header_name(_REMARK.sub("", c)) for c in names)
     if not has_header and body:
         # a text cell on top of a column that is mostly numbers/dates/links is a header
         for ci, c in enumerate(first):

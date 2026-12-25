@@ -123,7 +123,7 @@ Blank rows and single-cell rows within the first 10 rows are skipped, but only w
 
 ### Header row
 The first row is treated as a header when either of these holds:
-- A cell matches a known column name, such as *keyword, topic, name* or *no, id, date, count, category, field*, in English or Korean. For compound Korean names, the hint that ends **last** wins, because Korean compounds put the head noun at the end. `검색 키워드` ("search keyword") is a keyword column, while `키워드 검색량` ("keyword search volume") is not. English names are compared word by word, and a first row like "Time travel" is not a header, because the known name has to come last.
+- A cell matches a known column name, such as *keyword, topic, name* or *no, id, date, count, category, field*, in English or Korean. For compound Korean names, the hint that ends **last** wins, because Korean compounds put the head noun at the end. `검색 키워드` ("search keyword") is a keyword column, while `키워드 검색량` ("keyword search volume") is not. English names are compared word by word, and a first row like "Time travel" is not a header, because the known name has to come last (a closing remark such as *_en* or, in a row with several cells, *code* is ignored).
 - A text cell sits on top of a column whose values are ≥80% numbers, dates or links.
 
 ### Keyword columns

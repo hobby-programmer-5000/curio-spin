@@ -235,6 +235,14 @@ class ParseTest(unittest.TestCase):
         rows, _ = core.read_csv_rows("Hamlet,\nDune,\nTides,check date\nTango,\n")  # a list without a header
         self.assertEqual(core.detect_layout(rows).skip_top, 0)
 
+    def test_header_names_with_a_remark(self):
+        for first in ("분류코드,장소", "Category code,Place", "title_ko,genre_ko,note_ko", "제목_영문"):
+            body = "\nDune\nEmma\n" if "," not in first else "\nA-01,Paris\nB-02,Rome\n"
+            rows, _ = core.read_csv_rows(first + body)
+            self.assertTrue(core.detect_layout(rows).has_header, first)
+        rows, _ = core.read_csv_rows("Time code\nDune\nEmma\n")
+        self.assertFalse(core.detect_layout(rows).has_header)
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
