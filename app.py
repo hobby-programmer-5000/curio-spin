@@ -242,9 +242,12 @@ class _Dialog(tk.Toplevel):
         m = self.master
         x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
         y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
-        x = min(x, m.winfo_vrootx() + m.winfo_vrootwidth() - self.winfo_width())
-        y = min(y, m.winfo_vrooty() + m.winfo_vrootheight() - self.winfo_height() - int(80 * m.s))  # title bar and taskbar
-        self.geometry(f"+{max(m.winfo_vrootx(), x)}+{max(m.winfo_vrooty(), y)}")
+        left, top, w, h = 0, 0, m.winfo_screenwidth(), m.winfo_screenheight()  # the main monitor
+        if not (left <= m.winfo_rootx() + m.winfo_width() // 2 < w and top <= m.winfo_rooty() + m.winfo_height() // 2 < h):
+            left, top, w, h = m.winfo_vrootx(), m.winfo_vrooty(), m.winfo_vrootwidth(), m.winfo_vrootheight()
+        x = min(x, left + w - self.winfo_width())
+        y = min(y, top + h - self.winfo_height() - int(80 * m.s))  # title bar and taskbar
+        self.geometry(f"+{max(left, x)}+{max(top, y)}")
         try:
             self.wait_visibility()
             self.grab_set()
