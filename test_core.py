@@ -349,6 +349,14 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(core.detect_layout(rows).selected, [0], first)
         self.assertEqual([core.hint_class(h) for h in ("Tags", "Topic Tags", "인기 태그")], ["kw", "kw", "kw"])
 
+    def test_delimiter_inside_quotes_around_a_part_of_a_cell(self):
+        rows, _ = core.read_csv_rows('No, Title, Year\n1, "Paris, Texas" (film), 1984\n2, Dune, 2021\n')
+        self.assertEqual(rows, [["No", "Title", "Year"], ["1", "Paris, Texas (film)", "1984"], ["2", "Dune", "2021"]])
+
+    def test_delimiter_inside_quotes_of_several_lines(self):
+        rows, delim = core.read_csv_rows('Topic,Notes\nKind of Blue,"1959; modal;\njazz; trumpet"\nHamlet\nDune\nTides\n')
+        self.assertEqual((delim, rows[:2]), (",", [["Topic", "Notes"], ["Kind of Blue", "1959; modal; jazz; trumpet"]]))
+
     def test_title_row_above_names_with_a_remark(self):
         rows, _ = core.read_csv_rows("영화 목록\ntitle_ko,note_ko\nDune\nEmma\nTango,재관람\n")
         lay = core.detect_layout(rows)

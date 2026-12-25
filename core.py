@@ -326,8 +326,12 @@ def parse_txt(text):
 
 
 def _csv_rows(text, d):
-    """csv.reader rows, also for quoted cells after a space (1, "Paris, Texas")."""
-    text = re.sub(rf'(^|[\r\n]|{re.escape(d)}) +(?="[^"]*(?:""[^"]*)*" *(?:{re.escape(d)}|[\r\n]|$))', r"\1", text)
+    """csv.reader rows, also for quoted cells after a space (1, "Paris, Texas").
+    Quotes around a part of the cell only count when they hold a delimiter (1, "Paris, Texas" (film))."""
+    e = re.escape(d)
+    whole = rf'"[^"]*(?:""[^"]*)*" *(?:{e}|[\r\n]|$)'
+    part = rf'"(?:[^"\r\n{e}]|"")*{e}(?:[^"\r\n]|"")*"(?!")'
+    text = re.sub(rf"(^|[\r\n]|{e}) +(?={whole}|{part})", r"\1", text)
     return csv.reader(io.StringIO(text, newline=None), delimiter=d)
 
 
@@ -349,7 +353,8 @@ def detect_delimiter(text):
             best, best_share = d, count / len(widths)
     if best:
         return best
-    plain = re.sub(r'"[^"\n]*"', "", sample)
+    # without quoted cells (also of several lines) and other quoted parts of a line
+    plain = re.sub(r'(?:^|(?<=[\r\n,;\t|])) *"[^"]*(?:""[^"]*)*" *(?=[\r\n,;\t|]|$)|"[^"\n]*"', "", sample)
     counts = {d: plain.count(d) for d in ",;\t|"}  # no clear table: the most frequent character outside quotes
     best = max(counts, key=counts.get)
     return best if counts[best] else ","
