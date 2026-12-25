@@ -537,7 +537,7 @@ class CsvImportDialog(_Dialog):
         self.tree.column("row", width=int(44 * s), stretch=False, anchor="e")
         for i in range(ncols):
             self.tree.heading(f"c{i}", text=core.column_letter(i))
-            self.tree.column(f"c{i}", width=int(120 * s), stretch=True)
+            self.tree.column(f"c{i}", width=int(120 * s), minwidth=int(120 * s), stretch=True)  # else they shrink instead of scrolling
         skip, header = self._skip(), self.header_var.get()
         for ri, r in enumerate(self.rows[:self.PREVIEW_ROWS]):
             tag = "skip" if ri < skip else ("header" if header and ri == skip else "")
