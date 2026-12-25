@@ -16,6 +16,7 @@ Reported:
 
 import argparse
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,17 +37,21 @@ def read_keywords(path, unique=True):
     return [k for r in body for k in core.extract_keywords([r], 0, False, lay.selected, exclude=names)]
 
 
+def same_form(keyword):
+    return re.sub(r"[\s\-]+", "", core.key(keyword)) or core.key(keyword)
+
+
 def check(reference, sample, threshold):
     ref = [(k, core.features(k)) for k in reference]
-    ref_keys = {core.key(k) for k in reference}
-    ref_compact = {f.compact for _, f in ref if f.compact}
+    ref_forms = {same_form(k) for k in reference}
     exact, contained, partial, similar, seen, dups = [], [], [], [], set(), []
     for s in sample:
-        if core.key(s) in seen:
+        form = same_form(s)
+        if form in seen:
             dups.append(s)
-        seen.add(core.key(s))
+        seen.add(form)
         fs = core.features(s)
-        if core.key(s) in ref_keys or fs.compact in ref_compact:
+        if form in ref_forms:
             exact.append(s)
         for r, fr in ref:
             a, b = fs.compact, fr.compact
