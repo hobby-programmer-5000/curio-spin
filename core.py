@@ -454,6 +454,8 @@ def hint_class(cell):
     # in Korean compound nouns the head word comes last, so the hint ending last wins (English hints: whole words only)
     best = None
     words = _header_words(cell)
+    if len(words) > 1 and words[-1] in ("name", "이름") and words[-2] in OTHER_HINTS:  # "main category name"
+        return "other"
     k = "".join(words)
     ends = {w: len("".join(words[:i + 1])) for i, w in enumerate(words)}
     for hints, cls in ((KEYWORD_HINTS, "kw"), (OTHER_HINTS, "other")):

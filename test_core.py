@@ -253,6 +253,11 @@ class ParseTest(unittest.TestCase):
     def test_tag_after_another_name(self):
         self.assertEqual([core.hint_class(h) for h in ("Category Tag", "Price Tag", "Tag", "Topic Tag")], ["other", "other", "kw", "kw"])
 
+    def test_long_category_names(self):
+        for h in ("main_category_name", "Category Names", "Category Name (EN)"):
+            self.assertEqual(core.hint_class(h), "other", h)
+        self.assertEqual(core.hint_class("topic name"), "kw")
+
     def test_txt_and_manual(self):
         self.assertEqual(core.parse_txt("# 주석\n사과\n\n배\n사과\n"), ["사과", "배"])
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
