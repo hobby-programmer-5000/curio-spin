@@ -4,6 +4,7 @@ import statistics
 import sys
 import time
 import unittest
+from unittest import mock
 
 import core
 
@@ -400,6 +401,50 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(core.parse_txt("사과, 배, 포도"), ["사과", "배", "포도"])
         self.assertEqual(core.split_manual("사과, 배\n포도"), ["사과", "배", "포도"])
         self.assertEqual(core.split_manual("서울, 부산", split_commas=False), ["서울, 부산"])
+
+
+class DialogTest(unittest.TestCase):
+    """Runs the real methods of the dialogs with stand-ins for the windows, so that nothing is shown."""
+
+    @staticmethod
+    def window(**values):
+        return mock.Mock(**{name + ".return_value": value for name, value in values.items()})
+
+    def test_dialog_on_a_lower_second_monitor(self):
+        import app
+        d = self.window(winfo_width=900, winfo_height=900)
+        d.master = self.window(winfo_rootx=3000, winfo_rooty=331, winfo_width=1040, winfo_height=660)
+        d.master.s = 1.0
+        d.move_within = lambda *a: app._Dialog.move_within(d, *a)
+        with mock.patch.object(app, "work_area", return_value=(2560, 0, 4480, 1040)):
+            app._Dialog.show(d)
+        d.geometry.assert_called_once_with("+3070+108")
+        if sys.platform == "win32":  # the real call, without the estimate behind it
+            import ctypes
+            win = mock.Mock(spec=["winfo_id"])
+            win.winfo_id.return_value = ctypes.windll.user32.GetDesktopWindow()
+            left, top, right, bottom = app.work_area(win, 1.0)
+            self.assertTrue(left < right and top < bottom)
+
+    def test_import_window_that_got_taller(self):
+        import app
+        d = self.window(winfo_viewable=True, winfo_width=1000, winfo_height=860, winfo_x=460, winfo_y=64)
+        d.master.s = 1.5
+        d.update_idletasks.side_effect = lambda: d.winfo_height.configure_mock(return_value=960)
+        d.move_within = lambda *a: app._Dialog.move_within(d, *a)
+        with mock.patch.object(app, "work_area", return_value=(0, 0, 1920, 1020)):
+            app._Dialog.keep_on_screen(d)
+        d.geometry.assert_called_once_with("+460+12")
+
+        d = mock.Mock(text="a,b\n1,2\n", delim_labels=["auto"], col_vars=[], rows=[["a"]], _busy=False)
+        d.delim_var.get.return_value = "auto"
+        d.skip_var.get.return_value = 0
+        d.header_var.get.return_value = False
+        d.group_index.return_value = None
+        app.CsvImportDialog.relayout(d)
+        self.assertEqual(d.keep_on_screen.call_count, 1)
+        app.CsvImportDialog.reparse(d)
+        self.assertEqual(d.keep_on_screen.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -229,6 +229,35 @@ class Reel(tk.Canvas):
 # ---------------------------------------------------------------------------
 
 
+TITLE_BAR, TASKBAR = 32, 48  # heights before scaling
+
+
+def work_area(win, scale):
+    """(left, top, right, bottom) of the monitor that shows the window, without the taskbar."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class MonitorInfo(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                            ("dwFlags", wintypes.DWORD)]
+
+            user32 = ctypes.WinDLL("user32")
+            user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            user32.MonitorFromWindow.restype = wintypes.HMONITOR
+            user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MonitorInfo)]
+            info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+            if user32.GetMonitorInfoW(user32.MonitorFromWindow(win.winfo_id(), 2), ctypes.byref(info)):  # 2: nearest
+                return info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom
+        except (AttributeError, OSError):
+            pass  # estimate it below
+    left, top, w, h = 0, 0, win.winfo_screenwidth(), win.winfo_screenheight()  # the main monitor
+    if not (left <= win.winfo_rootx() + win.winfo_width() // 2 < w and top <= win.winfo_rooty() + win.winfo_height() // 2 < h):
+        left, top, w, h = win.winfo_vrootx(), win.winfo_vrooty(), win.winfo_vrootwidth(), win.winfo_vrootheight()
+    return left, top, left + w, top + h - int(TASKBAR * scale)
+
+
 class _Dialog(tk.Toplevel):
     def __init__(self, master, title):
         super().__init__(master)
@@ -240,20 +269,30 @@ class _Dialog(tk.Toplevel):
     def show(self):
         self.update_idletasks()
         m = self.master
-        x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
-        y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
-        left, top, w, h = 0, 0, m.winfo_screenwidth(), m.winfo_screenheight()  # the main monitor
-        if not (left <= m.winfo_rootx() + m.winfo_width() // 2 < w and top <= m.winfo_rooty() + m.winfo_height() // 2 < h):
-            left, top, w, h = m.winfo_vrootx(), m.winfo_vrooty(), m.winfo_vrootwidth(), m.winfo_vrootheight()
-        x = min(x, left + w - self.winfo_width())
-        y = min(y, top + h - self.winfo_height() - int(80 * m.s))  # title bar and taskbar
-        self.geometry(f"+{max(left, x)}+{max(top, y)}")
+        self.move_within(work_area(m, m.s), m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2,
+                         m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3)
         try:
             self.wait_visibility()
             self.grab_set()
         except tk.TclError:
             pass
         self.focus_set()
+
+    def move_within(self, area, x, y):
+        """Move the dialog to x, y, or as close to it as the area of the monitor allows."""
+        left, top, right, bottom = area
+        x = min(x, right - self.winfo_width())
+        y = min(y, bottom - self.winfo_height() - int(TITLE_BAR * self.master.s))
+        self.geometry(f"+{max(left, x)}+{max(top, y)}")
+
+    def keep_on_screen(self):
+        """Call after changing the contents: an open dialog that got taller must not end behind the taskbar."""
+        if not self.winfo_viewable():
+            return  # show() follows
+        height = self.winfo_height()
+        self.update_idletasks()
+        if self.winfo_height() > height:
+            self.move_within(work_area(self, self.master.s), self.winfo_x(), self.winfo_y())
 
 
 class InputDialog(_Dialog):
@@ -391,7 +430,8 @@ class CsvImportDialog(_Dialog):
             raw.update_idletasks()
             raw.configure(width=min(raw.winfo_reqwidth(), self.winfo_screenwidth() // 2), height=raw.winfo_reqheight())
             raw.grid_propagate(False)
-            self.maxsize(self.winfo_screenwidth(), self.winfo_screenheight() - int(80 * master.s))  # title bar and taskbar
+            left, top, right, bottom = work_area(master, master.s)
+            self.maxsize(right - left, bottom - top - int(TITLE_BAR * master.s))
             self.show()
         else:
             self.destroy()
@@ -413,6 +453,7 @@ class CsvImportDialog(_Dialog):
         self._build_columns(lay.columns, set(lay.selected), lay.group_col)
         self._fill_tree()
         self.update_preview()
+        self.keep_on_screen()
         return True
 
     def relayout(self):
@@ -434,6 +475,7 @@ class CsvImportDialog(_Dialog):
         self._build_columns(cols, selected, group)
         self._fill_tree()
         self.update_preview()
+        self.keep_on_screen()
 
     def _build_columns(self, columns, selected, group_col=None):
         for w in self.col_frame.winfo_children():
