@@ -17,31 +17,46 @@ from dataclasses import dataclass, field
 # Normalization
 # ---------------------------------------------------------------------------
 
+_BROKEN = re.compile("[\ud800-\udfff]")  # half of a surrogate pair: cannot be saved as UTF-8
 _ZERO_WIDTH = re.compile("[​-‏⁠﻿]")
 _WS = re.compile(r"\s+")
+_APOSTROPHE = re.compile(r"(?<=\w)'(?=\w)")
 _SEPARATORS = re.compile(r"[\s\-_/\\.,;:|·・()\[\]{}<>\"'`~!?@#$%^&*+=]+")
+
+
+_JOINERS = re.compile("[\u200c\u200d]")  # part of joined emoji and of Persian and Indic words
 
 
 def clean(s):
     """Display form: Unicode NFKC, collapsed whitespace, surrounding quotes removed."""
-    s = _ZERO_WIDTH.sub("", str(s))
+    s = _ZERO_WIDTH.sub(lambda m: m[0] if _JOINERS.match(m[0]) else "", _BROKEN.sub("", str(s)))
     s = unicodedata.normalize("NFKC", s)
     s = _WS.sub(" ", s).strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
-        s = s[1:-1].strip()
+        inner = _APOSTROPHE.sub("", s[1:-1])
+        i = inner.find(s[0])
+        # none inside, or pairs of them and the first one opens a word (not in 'Tis the season for 'joy')
+        if i < 0 or inner.count(s[0]) % 2 == 0 and re.match(r"\s\S", inner[max(i - 1, 0):i] + inner[i + 1:i + 2]):
+            s = s[1:-1].strip()
     return s
 
 
+def search_form(s):
+    """For the search box: ignores the same differences as key(), but keeps surrounding quotes."""
+    s = unicodedata.normalize("NFKC", _ZERO_WIDTH.sub("", s))
+    return _WS.sub(" ", s).strip().casefold()
+
+
 def key(s):
-    """Duplicate-check key (ignores case, extra spaces and full-width forms)."""
-    return clean(s).casefold()
+    """Duplicate-check key (ignores case, extra spaces, full-width forms and zero-width characters)."""
+    return clean(_JOINERS.sub("", str(s))).casefold()
 
 
 def dedupe(words):
     seen, out = set(), []
     for w in words:
         w = clean(w)
-        k = w.casefold()
+        k = key(w)
         if k and k not in seen:
             seen.add(k)
             out.append(w)
@@ -277,10 +292,12 @@ def neighbor_cost(order, weights=NEIGHBOR_WEIGHTS, groups=None):
 
 
 def decode_bytes(data):
-    """Decode trying BOM, UTF-8, then CP949 (Korean Excel CSV). Returns (text, encoding)."""
+    """Decode trying BOM, UTF-8, CP949 (Korean Excel CSV), then Windows-1252. Returns (text, encoding)."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return data.decode("utf-16"), "UTF-16"
-    for enc, label in (("utf-8-sig", "UTF-8"), ("cp949", "CP949")):
+        return data.decode("utf-16", errors="ignore"), "UTF-16"  # ignore a cut-off last character
+    for enc, label in (("utf-8-sig", "UTF-8"), ("cp949", "CP949"), ("cp1252", "Windows-1252")):
+        if label == "CP949" and not re.search(rb"[\xa1-\xfe]{2}", data):
+            continue  # Korean text has such pairs; "’s", "Ål" or "’œ" alone only look like rare syllables
         try:
             return data.decode(enc), label
         except UnicodeDecodeError:
@@ -308,18 +325,47 @@ def parse_txt(text):
     return split_manual("\n".join(lines), split_commas=len(lines) <= 1)
 
 
+def _csv_rows(text, d):
+    """csv.reader rows, also for quoted cells after a space (1, "Paris, Texas").
+    Quotes around a part of the cell only count when they hold a delimiter (1, "Paris, Texas" (film))."""
+    e = re.escape(d)
+    whole = rf'"[^"]*(?:""[^"]*)*" *(?:{e}|[\r\n]|$)'
+    part = rf'"(?:[^"\r\n{e}]|"")*{e}(?:[^"\r\n]|"")*"(?!")'
+    text = re.sub(rf"(^|[\r\n]|{e}) +(?={whole}|{part})", r"\1", text)
+    return csv.reader(io.StringIO(text, newline=None), delimiter=d)
+
+
+def detect_delimiter(text):
+    """The delimiter that splits the largest share of rows into the same number (2 or more) of cells.
+    On a tie the comma wins, unless the commas look like part of the text ("Dvorak, Antonin", "1,50")."""
+    sample = text[:20000]
+    if len(text) > len(sample):
+        sample = sample[:max(sample.rfind("\n"), sample.rfind("\r")) + 1] or sample
+    best, best_share = None, 0.0
+    commas_in_text = not re.search(r",(?! )(?<!\d,(?=\d))", sample)
+    for d in ";\t|," if commas_in_text else ",;\t|":
+        try:
+            widths = [len(r) for r in _csv_rows(sample, d) if r]
+        except csv.Error:
+            continue
+        width, count = Counter(widths).most_common(1)[0] if widths else (0, 0)
+        if width >= 2 and count / len(widths) > best_share:
+            best, best_share = d, count / len(widths)
+    if best:
+        return best
+    # without quoted cells (also of several lines) and other quoted parts of a line
+    plain = re.sub(r'(?:^|(?<=[\r\n,;\t|])) *"[^"]*(?:""[^"]*)*" *(?=[\r\n,;\t|]|$)|"[^"\n]*"', "", sample)
+    counts = {d: plain.count(d) for d in ",;\t|"}  # no clear table: the most frequent character outside quotes
+    best = max(counts, key=counts.get)
+    return best if counts[best] else ","
+
+
 def read_csv_rows(text, delimiter=None):
     """CSV text to a list of rows. delimiter=None means auto-detect."""
     if delimiter is None:
-        sample = text[:20000]
-        try:
-            delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
-        except csv.Error:
-            counts = {d: sample.count(d) for d in ",;\t|"}
-            best = max(counts, key=counts.get)
-            delimiter = best if counts[best] else ","
+        delimiter = detect_delimiter(text)
     rows = []
-    for r in csv.reader(io.StringIO(text), delimiter=delimiter):
+    for r in _csv_rows(text, delimiter):
         r = [clean(c) for c in r]
         while r and not r[-1]:
             r.pop()
@@ -329,10 +375,20 @@ def read_csv_rows(text, delimiter=None):
     return rows, delimiter
 
 
-_NUM = re.compile(r"^[+-]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?%?$")
+_NUM = re.compile(r"^[+-]?((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|(\d{1,3}(\.\d{3})+|\d+),\d+)(E[+-]\d+)?%?$", re.I)  # 1,234.5 or 1.234,5
 _DATE = re.compile(
-    r"^(\d{2,4}\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2}\s?일?\.?)?\s*(\d{1,2}:\d{2}(:\d{2})?)?$"
+    r"^(\d{2,4}\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2}\s?일?\.?"
+    r"|\d{1,2}\s?[-./]\s?\d{1,2}\s?[-./]\s?\d{4}"
+    r"|\d{1,2}(?P<sep>[-/])\d{1,2}(?P=sep)\d{2}|[1-9]\.(?:0?[1-9]|1[0-2])\.\d{2})?((?<=\d)T|\s*)"  # 1/5/26, 5-1-26, 5.1.26
+    r"((오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2}([.,]\d+)?)?\s*([AP]M)?\s*(?(1)(Z|[+-]\d{2}:?\d{2})?))?$", re.I
 )
+_TIME = r"(오전|오후|[AP]M)?\s*\d{1,2}:\d{2}(:\d{2})?\s*([AP]M)?"
+_TIME_RANGE = re.compile(rf"^{_TIME}\s*[-–~]\s*{_TIME}$", re.I)
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august" \
+         r"|september|october|november|december)"
+# 5-Jan-26, Jan 5, 2026, 2026-01, 2026년 1월
+_MONTH_DATE = re.compile(rf"^(\d{{1,2}}[- ]{_MONTH}[- ](\d{{2}}|\d{{4}})|{_MONTH}\.? \d{{1,2}},? \d{{4}}"
+                         r"|\d{4}[-/](0[1-9]|1[0-2])|\d{4}년 ?\d{1,2}월)$", re.I)
 _URL = re.compile(r"^(https?://|www\.)\S+$|^[\w.+-]+@[\w-]+\.[\w.]+$", re.I)
 
 
@@ -342,11 +398,17 @@ def cell_kind(v):
         return "empty"
     if _NUM.match(v):
         return "num"
-    if _DATE.match(v):
+    if _DATE.match(v) or _MONTH_DATE.match(v):
         return "date"
     if _URL.match(v):
         return "url"
     return "text"
+
+
+def _is_word(v):
+    """Whether a cell looks like a keyword or a name when judging a column. A time range ("10:00-12:00") is text,
+    so a list of them can be imported, but next to other columns it is no keyword, like a date."""
+    return cell_kind(v) == "text" and not _TIME_RANGE.match(v.strip())
 
 
 # Header name hints: names of keyword columns / names of columns unrelated to keywords.
@@ -371,25 +433,102 @@ OTHER_HINTS |= GROUP_HINTS
 
 
 def _header_key(cell):
-    return "".join(p for p in _SEPARATORS.split(key(cell)) if p) or key(cell)
+    k = "".join(p for p in _SEPARATORS.split(key(cell)) if p) or key(cell)
+    for suffix in ("name", "이름", "명"):  # "category name" is a category
+        if k.endswith(suffix) and k[:-len(suffix)] in KEYWORD_HINTS | OTHER_HINTS:
+            return k[:-len(suffix)]
+    return k
+
+
+# "sub" only before a category: a subtitle or subtopic is no title or topic
+_JOINED = re.compile(r"(?<![a-z])(song|book|movie|film|album|game|post|page|video|blog|search|main|sub(?=categor|genre)|hash)"
+                     r"(?=(title|topic|tag|term|keyword|category|categorie|genre|name)s?(?![a-z]))", re.I)
+
+
+def _header_words(cell):
+    """Words of a header name, without a closing remark ("Topic (EN)") and numbers."""
+    s = re.sub(r"\s*\([^()]*\)$", "", clean(cell))
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])|\d+", " ", s)  # createdDate, Topic1
+    s = _JOINED.sub(r"\1 ", s)  # songtitle, hashtags
+    hints = KEYWORD_HINTS | OTHER_HINTS
+    words = []
+    for w in _SEPARATORS.split(s.casefold()):
+        one = w[:-3] + "y" if w.endswith("ies") else w[:-1] if w.endswith("s") else w  # Titles, Categories
+        if w:
+            words.append(one if one in hints and w not in hints else w)
+    return words
+
+
+# closing remarks of column names: "title_en", "title_zh_cn", "제목 영문" / "category code", "분류코드"
+_MARK = r"(?!(?:id|no)(?![a-z]))[a-z]{2}"  # any language, but not "topic_id" or "item_no"
+_LANGUAGE = re.compile(rf"([\s_-]+(ko|kr|kor|en|eng|ja|jp|zh|cn)|_{_MARK}([_-]{_MARK})?|[\s_-]*(영문|국문|한글))$", re.I)
+_CODE = re.compile(r"([\s_-]+(code|key|value)|[\s_-]*(코드|값))$", re.I)
+
+
+def is_header_cell(cell, alone):
+    """is_header_name(), also for a name with a closing remark. Without an underscore the remark only counts next to
+    other cells, and a code or value only after a keyword or category name ("No-code" and "Time value" are keywords)."""
+    if is_header_name(cell):
+        return True
+    if alone and "_" not in cell:
+        return False
+    if is_header_name(_LANGUAGE.sub("", cell)):
+        return True
+    name = _CODE.sub("", cell)
+    return is_header_name(name) and ("_" in cell or not set(_header_words(name)[-1:]) & (OTHER_HINTS - GROUP_HINTS))
+
+
+def is_header_name(cell):
+    """Stricter than hint_class(): whether the cell is a column name, not a keyword that contains a hint ("Time travel")."""
+    if not hint_class(cell):
+        return False
+    hints = KEYWORD_HINTS | OTHER_HINTS
+    words = _header_words(cell)
+    k = "".join(words)
+    return (_header_key(cell) in hints or "키워드" in k or "keyword" in k
+            or sum(w in hints for w in words) >= 2
+            or (len(words) <= 3 and any(k.endswith(h) for h in hints if len(h) >= 2 and not h.isascii()))
+            or (len(words) <= 3 and len(words[-1]) > 3 and words[-1] in hints))
+
+
+# a name or tag of something: "main category name", "price tags", "카테고리태그"
+_NAME_OF = re.compile(r"(\S+?) ?(name|이름|tags?|태그)$")
+
+
+def _is_group_name(cell):
+    """Whether a header is "Group Name", "Class Name" or "그룹명": the keywords (bands) or their field (school classes)."""
+    cell = _LANGUAGE.sub("", cell)
+    return _header_key(cell) in ("group", "그룹", "class") and bool(re.search(r"(name|이름|명)[\W_]*$", key(cell)))
 
 
 def hint_class(cell):
-    """Whether a header name looks like a keyword column ('kw'), an unrelated column ('other'), or unknown (None)."""
+    """Whether a header name looks like a keyword column ('kw'), one only if there is no better column ('maybe'),
+    an unrelated column ('other'), or unknown (None)."""
+    cell = _LANGUAGE.sub("", cell)  # "category_name_en"
     k = _header_key(cell)
     if not k:
         return None
     if k in KEYWORD_HINTS:
         return "kw"
     if k in OTHER_HINTS:
-        return "other"
-    # substring match: in Korean compound nouns the head word comes last, so the hint ending last wins
+        return "maybe" if _is_group_name(cell) else "other"
+    words = _header_words(cell)
+    m = _NAME_OF.search(" ".join(words))
+    if m:
+        of = {h for h in OTHER_HINTS if m[1] == h or not h.isascii() and m[1].endswith(h)}
+        if of:  # tags and names of categories are no keywords, but a "boy group name" can be one
+            return "other" if m[2] not in ("name", "이름") or of & (GROUP_HINTS - {"group", "그룹", "class"}) else "maybe"
+        if m[1] in ("hash", "해시"):
+            return "maybe"
+    # in Korean compound nouns the head word comes last, so the hint ending last wins (English hints: whole words only)
     best = None
+    k = "".join(words)
+    ends = {w: len("".join(words[:i + 1])) for i, w in enumerate(words)}
     for hints, cls in ((KEYWORD_HINTS, "kw"), (OTHER_HINTS, "other")):
         for h in hints:
-            if len(h) < 2 or (h.isascii() and len(h) <= 3):
+            if len(h) < 2:
                 continue
-            pos = k.rfind(h)
+            pos = ends.get(h, 0) - len(h) if h.isascii() else k.rfind(h)
             if pos >= 0:
                 cand = (pos + len(h), len(h), cls)
                 if best is None or cand[:2] > best[:2]:
@@ -404,6 +543,7 @@ class ColumnInfo:
     kinds: Counter = field(default_factory=Counter)
     avg_len: float = 0.0
     distinct: int = 0
+    words: int = 0  # text cells without time ranges
 
     @property
     def filled(self):
@@ -411,7 +551,7 @@ class ColumnInfo:
 
     @property
     def text_ratio(self):
-        return self.kinds["text"] / self.filled if self.filled else 0.0
+        return self.words / self.filled if self.filled else 0.0
 
     def dominant_kind(self):
         """'num' / 'date' / 'url' / 'text', or 'empty' for a column with no values."""
@@ -449,6 +589,7 @@ def analyze_columns(rows, skip_top, has_header):
         for r in body:
             v = r[ci] if ci < len(r) else ""
             info.kinds[cell_kind(v)] += 1
+            info.words += _is_word(v)
             if v:
                 lens.append(len(v))
                 values.add(key(v))
@@ -459,17 +600,24 @@ def analyze_columns(rows, skip_top, has_header):
 
 
 def auto_select(columns, has_header):
+    usable = [c for c in columns if c.filled and c.text_ratio >= 0.6 and c.avg_len <= 40]
     if has_header:
-        kw = [c.index for c in columns if hint_class(c.header) == "kw"]
-        if kw:
-            return kw
-    sel = [
-        c.index for c in columns
-        if c.filled and c.text_ratio >= 0.6 and c.avg_len <= 40
-        and not (has_header and hint_class(c.header) == "other")
-    ]
+        for cls in ("kw", "maybe"):
+            named = [c.index for c in columns if hint_class(c.header) == cls and not _is_group_name(c.header)]
+            if named:
+                return named
+        # a "class name" is the field if another column has more different values, or as many and comes first ("Student")
+        def rank(c):
+            return c.distinct, -c.index
+
+        others = [c for c in columns if c.filled and c.text_ratio >= 0.6 and hint_class(c.header) is None]  # long texts too
+        group = max((c for c in usable if _is_group_name(c.header)), key=rank, default=None)
+        if group and all(rank(group) > rank(c) for c in others):
+            return [group.index]
+        usable = [c for c in usable if hint_class(c.header) is None]
+    sel = [c.index for c in usable]
     if not sel and columns:
-        best = max(columns, key=lambda c: (c.kinds["text"], -c.index))
+        best = max(columns, key=lambda c: (c.words, c.kinds["text"], -c.index))  # time ranges only without other text
         sel = [best.index]
     return sel
 
@@ -480,6 +628,10 @@ def detect_layout(rows):
     if not filled_rows:
         return Layout(0, False, [], [])
     body_width = Counter(len(r) for r in filled_rows).most_common(1)[0][0]
+
+    names = next((r for r in rows[:10] if sum(1 for c in r if c) >= 2), [])
+    if names and all(is_header_cell(c, alone=False) for c in names if c):
+        body_width = max(body_width, 2)
 
     # skip blank rows and (in multi-column CSVs) single-cell title rows at the top
     skip = 0
@@ -494,20 +646,27 @@ def detect_layout(rows):
 
     first = rows[skip]
     body = [r for r in rows[skip + 1:] if any(r)][:300]
-    has_header = any(hint_class(c) for c in first if c)
+    names = [c for c in first if c]
+    has_header = any(is_header_cell(c, alone=len(names) == 1) for c in names)
     if not has_header and body:
         # a text cell on top of a column that is mostly numbers/dates/links is a header
         for ci, c in enumerate(first):
-            if cell_kind(c) != "text":
+            if not _is_word(c):
                 continue
-            kinds = [cell_kind(r[ci]) for r in body if ci < len(r) and r[ci]]
-            if kinds and sum(k != "text" for k in kinds) / len(kinds) >= 0.8:
+            words = [_is_word(r[ci]) for r in body if ci < len(r) and r[ci]]
+            if words and words.count(False) / len(words) >= 0.8:
                 has_header = True
                 break
 
     columns = analyze_columns(rows, skip, has_header)
     selected = auto_select(columns, has_header)
-    return Layout(skip, has_header, selected, columns, detect_group_column(columns, selected, has_header))
+    group = detect_group_column(columns, selected, has_header)
+    named = has_header and any(hint_class(c.header) in ("kw", "maybe") for c in columns if c.index in selected)
+    if group is None and len(selected) > 1 and not named:
+        # the keyword columns were only guessed: one with repeated values is the field
+        group = detect_group_column([c for c in columns if c.index in selected], [], has_header)
+        selected = [i for i in selected if i != group]
+    return Layout(skip, has_header, selected, columns, group)
 
 
 def detect_group_column(columns, selected, has_header):
@@ -541,7 +700,7 @@ def extract_entries(rows, skip_top, has_header, columns, drop_numeric=True,
             if c >= len(r):
                 continue
             v = clean(r[c])
-            k = v.casefold()
+            k = key(v)
             if not k or k in seen or k in excl:
                 continue
             if drop_header_repeats and k in header_keys:

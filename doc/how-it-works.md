@@ -112,17 +112,18 @@ The last row shows the fields do *not* settle into a predictable rotation like H
 1. A UTF-16 BOM means UTF-16.
 2. Otherwise try UTF-8 (BOM optional).
 3. Then CP949, the encoding Korean Excel uses for "CSV" files.
-4. If everything fails, Latin-1 (never fails).
+4. Then Windows-1252, used by Western Windows programs.
+5. If everything fails, Latin-1 (never fails).
 
 ### Delimiter
-`csv.Sniffer` chooses among `,` `;` tab `|`. If it can't decide, the most frequent of those characters is used.
+Each of `,` `;` tab `|` is tried, and the one that splits the largest share of rows into the same number of cells (two or more) is used. If none does, the most frequent of those characters is used. On a tie the comma wins, unless every comma is followed by a space or stands between digits.
 
 ### Title rows
-Blank rows and single-cell rows within the first 10 rows are skipped, but only when typical rows have two or more cells. This catches files that start with a title like "Keyword list 2026".
+Blank rows and single-cell rows within the first 10 rows are skipped, but only when typical rows have two or more cells or a row with known column names follows. This catches files that start with a title like "Keyword list 2026".
 
 ### Header row
 The first row is treated as a header when either of these holds:
-- A cell matches a known column name, such as *keyword, topic, name* or *no, id, date, count, category, field*, in English or Korean. For compound Korean names, the hint that ends **last** wins, because Korean compounds put the head noun at the end. `검색 키워드` ("search keyword") is a keyword column, while `키워드 검색량` ("keyword search volume") is not.
+- A cell matches a known column name, such as *keyword, topic, name* or *no, id, date, count, category, field*, in English or Korean. For compound Korean names, the hint that ends **last** wins, because Korean compounds put the head noun at the end. `검색 키워드` ("search keyword") is a keyword column, while `키워드 검색량` ("keyword search volume") is not. English names are compared word by word, and a first row like "Time travel" is not a header, because the known name has to come last (a closing remark such as *_en* or, in a row with several cells, *code* is ignored).
 - A text cell sits on top of a column whose values are ≥80% numbers, dates or links.
 
 ### Keyword columns
@@ -132,7 +133,7 @@ The first row is treated as a header when either of these holds:
 ### Field column
 A column that isn't a keyword column is used as the field column if:
 - its name is category-like (*field, category, genre, 분야, 분류 …*), or
-- its values are short (≤20 characters), mostly text, and repeat (distinct values ≤ ⅓ of the rows).
+- its values are short (≤20 characters), mostly text, and repeat (distinct values ≤ ⅓ of the rows). When no header names a keyword column, this rule also applies to one of the columns picked above.
 
 ### Filters
 - Values that are only numbers or dates are dropped.

@@ -1,5 +1,6 @@
 """CurioSpin - spin your keywords like a slot machine and draw one at random."""
 
+import csv
 import json
 import math
 import os
@@ -42,11 +43,29 @@ def _lerp(a, b, f):
     return tuple(x + (y - x) * f for x, y in zip(a, b))
 
 
+def _can_save(path):
+    """Really create the temporary file that save() writes: os.access() ignores folder permissions on Windows."""
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        return False
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "ab"):
+            pass
+        os.remove(tmp)
+        return True
+    except OSError:
+        return False
+
+
+def app_dir():
+    return os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+
+
 def data_path():
     """Portable: save next to the executable, or under %APPDATA% if that folder is not writable."""
-    base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+    base = app_dir()
     path = os.path.join(base, DATA_FILE)
-    if os.access(path, os.W_OK) or (not os.path.exists(path) and os.access(base, os.W_OK)):
+    if _can_save(path):
         return path
     alt = os.path.join(os.environ.get("APPDATA", base), APP_NAME)
     os.makedirs(alt, exist_ok=True)
@@ -73,7 +92,7 @@ class Store:
         added = dup = 0
         for raw in words:
             w = core.clean(raw)
-            k = w.casefold()
+            k = core.key(w)
             if not k:
                 continue
             if k in keys:
@@ -137,11 +156,13 @@ class Reel(tk.Canvas):
         self.font = tkfont.Font(family=FONT, size=22, weight="bold")
         self.order = []
         self.pos = 0.0
+        self.lead = None  # (slot, keyword) shown only while that slot scrolls away at the start of a spin
         self.flash = False
         self._fit = {}
         self.bind("<Configure>", lambda e: (self._fit.clear(), self.redraw()))
 
     def set_order(self, order, keep=None, pos=None):
+        self.lead = None
         self.order = list(order)
         if pos is not None:
             self.pos = pos
@@ -192,7 +213,8 @@ class Reel(tk.Canvas):
                 # as pos increases, keywords move down from the top
                 y = cy - (k - frac) * rh
                 dist = min(1.0, abs(y - cy) / (rh * 2.6))
-                self.create_text(w / 2, y, text=self._fit_text(self.order[(base + k) % n], w - 2 * pad),
+                word = self.lead[1] if self.lead and self.lead[0] == base + k else self.order[(base + k) % n]
+                self.create_text(w / 2, y, text=self._fit_text(word, w - 2 * pad),
                                  fill=_hex(_lerp(TEXT_HI, TEXT_LO, dist)), font=self.font)
         # gold guide lines and side pointers
         for yy in (cy - rh / 2, cy + rh / 2):
@@ -207,6 +229,35 @@ class Reel(tk.Canvas):
 # ---------------------------------------------------------------------------
 
 
+TITLE_BAR, TASKBAR = 32, 48  # heights before scaling
+
+
+def work_area(win, scale):
+    """(left, top, right, bottom) of the monitor that shows the window, without the taskbar."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class MonitorInfo(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                            ("dwFlags", wintypes.DWORD)]
+
+            user32 = ctypes.WinDLL("user32")
+            user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            user32.MonitorFromWindow.restype = wintypes.HMONITOR
+            user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MonitorInfo)]
+            info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+            if user32.GetMonitorInfoW(user32.MonitorFromWindow(win.winfo_id(), 2), ctypes.byref(info)):  # 2: nearest
+                return info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom
+        except (AttributeError, OSError):
+            pass  # estimate it below
+    left, top, w, h = 0, 0, win.winfo_screenwidth(), win.winfo_screenheight()  # the main monitor
+    if not (left <= win.winfo_rootx() + win.winfo_width() // 2 < w and top <= win.winfo_rooty() + win.winfo_height() // 2 < h):
+        left, top, w, h = win.winfo_vrootx(), win.winfo_vrooty(), win.winfo_vrootwidth(), win.winfo_vrootheight()
+    return left, top, left + w, top + h - int(TASKBAR * scale)
+
+
 class _Dialog(tk.Toplevel):
     def __init__(self, master, title):
         super().__init__(master)
@@ -218,15 +269,30 @@ class _Dialog(tk.Toplevel):
     def show(self):
         self.update_idletasks()
         m = self.master
-        x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
-        y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
-        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.move_within(work_area(m, m.s), m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2,
+                         m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3)
         try:
             self.wait_visibility()
             self.grab_set()
         except tk.TclError:
             pass
         self.focus_set()
+
+    def move_within(self, area, x, y):
+        """Move the dialog to x, y, or as close to it as the area of the monitor allows."""
+        left, top, right, bottom = area
+        x = min(x, right - self.winfo_width())
+        y = min(y, bottom - self.winfo_height() - int(TITLE_BAR * self.master.s))
+        self.geometry(f"+{max(left, x)}+{max(top, y)}")
+
+    def keep_on_screen(self):
+        """Call after changing the contents: an open dialog that got taller must not end behind the taskbar."""
+        if not self.winfo_viewable():
+            return  # show() follows
+        height = self.winfo_height()
+        self.update_idletasks()
+        if self.winfo_height() > height:
+            self.move_within(work_area(self, self.master.s), self.winfo_x(), self.winfo_y())
 
 
 class InputDialog(_Dialog):
@@ -272,6 +338,7 @@ class CsvImportDialog(_Dialog):
 
     def __init__(self, master, path, text, encoding, existing_keys, on_import):
         super().__init__(master, t("csv_title", name=os.path.basename(path)))
+        self.path = path
         self.text = text
         self.existing = existing_keys
         self.on_import = on_import
@@ -358,13 +425,26 @@ class CsvImportDialog(_Dialog):
         self.ok_btn = ttk.Button(btns, text=t("btn_import"), command=self.do_import)
         self.ok_btn.pack(side="right", padx=(0, 6))
 
-        self.reparse()
-        self.show()
+        if self.reparse():
+            # many columns: scroll inside the table instead of widening the window
+            raw.update_idletasks()
+            raw.configure(width=min(raw.winfo_reqwidth(), self.winfo_screenwidth() // 2), height=raw.winfo_reqheight())
+            raw.grid_propagate(False)
+            left, top, right, bottom = work_area(master, master.s)
+            self.maxsize(right - left, bottom - top - int(TITLE_BAR * master.s))
+            self.show()
+        else:
+            self.destroy()
 
     # --- parsing / layout ---
     def reparse(self):
+        """Parse the text again. Returns False after an error message (the previous rows stay)."""
         delim = DELIMS[self.delim_labels.index(self.delim_var.get())][1]
-        self.rows, _ = core.read_csv_rows(self.text, delim)
+        try:
+            self.rows, _ = core.read_csv_rows(self.text, delim)
+        except csv.Error as e:
+            messagebox.showerror(APP_NAME, t("err_open", path=self.path, err=e), parent=self.master)
+            return False
         lay = core.detect_layout(self.rows)
         self._busy = True
         self.skip_var.set(lay.skip_top)
@@ -373,6 +453,8 @@ class CsvImportDialog(_Dialog):
         self._build_columns(lay.columns, set(lay.selected), lay.group_col)
         self._fill_tree()
         self.update_preview()
+        self.keep_on_screen()
+        return True
 
     def relayout(self):
         """Re-analyze columns when the skip/header settings change (keeps the user's column picks)."""
@@ -385,13 +467,15 @@ class CsvImportDialog(_Dialog):
         has_header = self.header_var.get()
         prev = {i for i, v in enumerate(self.col_vars) if v.get()}
         cols = core.analyze_columns(self.rows, skip, has_header)
-        selected = prev or set(core.auto_select(cols, has_header))
         group = self.group_index()
+        auto = set(core.auto_select(cols, has_header))
+        selected = prev or auto - {group} or auto
         if group is None and not prev:
             group = core.detect_group_column(cols, selected, has_header)
         self._build_columns(cols, selected, group)
         self._fill_tree()
         self.update_preview()
+        self.keep_on_screen()
 
     def _build_columns(self, columns, selected, group_col=None):
         for w in self.col_frame.winfo_children():
@@ -449,10 +533,11 @@ class CsvImportDialog(_Dialog):
         self.tree.delete(*self.tree.get_children())
         self.tree.configure(columns=ids)
         self.tree.heading("row", text=t("csv_row"))
-        self.tree.column("row", width=44, stretch=False, anchor="e")
+        s = self.master.s
+        self.tree.column("row", width=int(44 * s), stretch=False, anchor="e")
         for i in range(ncols):
             self.tree.heading(f"c{i}", text=core.column_letter(i))
-            self.tree.column(f"c{i}", width=120, stretch=True)
+            self.tree.column(f"c{i}", width=int(120 * s), minwidth=int(120 * s), stretch=True)  # else they shrink instead of scrolling
         skip, header = self._skip(), self.header_var.get()
         for ri, r in enumerate(self.rows[:self.PREVIEW_ROWS]):
             tag = "skip" if ri < skip else ("header" if header and ri == skip else "")
@@ -502,8 +587,11 @@ class App(tk.Tk):
         super().__init__()
         self.title(APP_NAME)
         self.s = self.winfo_fpixels("1i") / 96.0
-        self.minsize(int(860 * self.s), int(560 * self.s))
-        self.geometry(f"{int(1040 * self.s)}x{int(660 * self.s)}")
+        sw = self.winfo_screenwidth()
+        free = self.winfo_screenheight() - int(110 * self.s)  # without the title bar and the taskbar
+        self.minsize(min(int(860 * self.s), sw), min(int(560 * self.s), free))
+        w, h = min(int(1040 * self.s), sw), int(660 * self.s)
+        self.geometry(f"{w}x{h}" if h <= free and w < sw else f"{w}x{min(h, free)}+{(sw - w) // 2}+0")
 
         self.store = Store()
         self.sysrand = random.SystemRandom()  # picks the winner (OS randomness)
@@ -518,6 +606,7 @@ class App(tk.Tk):
         self.filter_var = tk.StringVar()
         self.filter_var.trace_add("write", lambda *a: self.refresh_lists())
         self.data_file = data_path()
+        self.can_save = True
 
         self._style()
         self._load()
@@ -527,6 +616,7 @@ class App(tk.Tk):
 
         self.bind("<space>", self._key_spin)
         self.bind("<Return>", self._key_spin)
+        self.bind_class("TButton", "<ButtonPress-1>", self._button_clicked, add="+")
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # --- UI ---
@@ -537,6 +627,7 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
         st = ttk.Style(self)
+        st.configure("Treeview", rowheight=tkfont.nametofont("TkDefaultFont").metrics("linespace") + int(4 * self.s))
         st.configure("Count.TLabel", font=(FONT, 10, "bold"))
         st.configure("Hint.TLabel", foreground="#666666")
 
@@ -607,8 +698,8 @@ class App(tk.Tk):
         self.excl_label.grid(row=1, column=1, sticky="w", padx=(8, 0))
         self.cand_list = self._listbox(right, 2, 0, (0, 0))
         self.excl_list = self._listbox(right, 2, 1, (8, 0))
-        self.cand_list.bind("<Double-Button-1>", lambda e: self.exclude_selected())
-        self.excl_list.bind("<Double-Button-1>", lambda e: self.restore_selected())
+        self.cand_list.bind("<Double-Button-1>", lambda e: self._on_row(e) and self.exclude_selected())
+        self.excl_list.bind("<Double-Button-1>", lambda e: self._on_row(e) and self.restore_selected())
         self.cand_list.bind("<Delete>", lambda e: self.delete_selected(self.cand_list))
         self.excl_list.bind("<Delete>", lambda e: self.delete_selected(self.excl_list))
 
@@ -682,19 +773,27 @@ class App(tk.Tk):
 
     # --- lists ---
     def refresh_lists(self):
-        q = self.filter_var.get().strip().casefold()
+        q = core.search_form(self.filter_var.get().strip())
         for lb, items, label, title in ((self.cand_list, self.store.candidates, self.cand_label, t("candidates")),
                                         (self.excl_list, self.store.excluded, self.excl_label, t("excluded"))):
-            view = [w for w in items if q in self.store.label(w).casefold()] if q else list(items)
+            view = [w for w in items if q in core.search_form(self.store.label(w))] if q else list(items)
+            top = lb.nearest(0) if q == getattr(lb, "query", q) else 0
             lb.delete(0, "end")
             for w in view:
                 lb.insert("end", self.store.label(w))
-            lb.view = view
+            lb.yview(max(0, top))
+            lb.view, lb.query = view, q
             label.configure(text=f"{title} ({len(items)})" + (t("search_count", n=len(view)) if q else ""))
         self.hist_list.delete(0, "end")
         for ts, w in reversed(self.store.history):
             self.hist_list.insert("end", f"{ts[5:]}   {w}")
         self.spin_btn.configure(state="normal" if self.store.candidates and not self.spinning else "disabled")
+
+    @staticmethod
+    def _on_row(event):
+        """Whether the click hit a row, not the empty area below the last one."""
+        box = event.widget.bbox(event.widget.nearest(event.y))
+        return bool(box) and event.y < box[1] + box[3]
 
     def _selected(self, lb):
         return [lb.view[i] for i in lb.curselection() if i < len(lb.view)]
@@ -776,10 +875,14 @@ class App(tk.Tk):
                 messagebox.showerror(APP_NAME, t("err_open", path=path, err=e), parent=self)
                 continue
             name = os.path.basename(path)
+            if "\0" in text:  # not a text file (an Excel workbook, for example)
+                messagebox.showinfo(APP_NAME, t("no_keywords_found", name=name), parent=self)
+                continue
             if path.lower().endswith((".csv", ".tsv")):
                 dlg = CsvImportDialog(self, path, text, enc, self.store.keys(),
                                       lambda words, src, groups, n=name: self.add_words(words, n, groups))
-                self.wait_window(dlg)
+                if dlg.winfo_exists():
+                    self.wait_window(dlg)
             else:
                 words = core.parse_txt(text)
                 if words:
@@ -788,10 +891,17 @@ class App(tk.Tk):
                     messagebox.showinfo(APP_NAME, t("no_keywords_found", name=name), parent=self)
 
     # --- spin ---
+    def _button_clicked(self, event):
+        """A mouse click must not leave the focus on the button, or Space would press it again instead of spinning."""
+        if event.widget.winfo_toplevel() is self:
+            self.focus_set()
+
     def _key_spin(self, event):
+        if event.state & 0x20005:  # Shift, Ctrl or Alt is held: a shortcut, not a spin
+            return
         # keep the normal behavior in text fields and on buttons that have keyboard focus
         if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, tk.Spinbox, ttk.Spinbox,
-                                     ttk.Button, ttk.Checkbutton, tk.Checkbutton)):
+                                     ttk.Button, ttk.Checkbutton, tk.Checkbutton)) or event.widget is self.copy_btn:
             return
         self.spin()
 
@@ -799,10 +909,13 @@ class App(tk.Tk):
         if self.spinning or not self.store.candidates:
             return
         winner = self.sysrand.choice(self.store.candidates)  # every candidate has the same chance
+        last = self.reel.current()
         self.rebuild_reel()  # fresh random order every spin (similar keywords spread apart)
         order = self.reel.order
         n = len(order)
         p0 = round(self.reel.pos)
+        if last is not None and last not in order:  # the last winner was removed: let it scroll away
+            self.reel.lead = (p0, last)
         dur = SPEEDS[self.speed_key]
         min_rows = int(11 * dur)
         delta = (order.index(winner) - p0) % n
@@ -860,8 +973,11 @@ class App(tk.Tk):
 
     # --- persistence ---
     def _load(self):
+        source = self.data_file
+        if not os.path.exists(source):  # first start under %APPDATA%: take over a read-only file next to the app
+            source = os.path.join(app_dir(), DATA_FILE)
         try:
-            with open(self.data_file, encoding="utf-8") as fh:
+            with open(source, encoding="utf-8-sig") as fh:
                 d = json.load(fh)
             self.store.load(d)
             self.auto_exclude.set(bool(d.get("auto_exclude", True)))
@@ -869,10 +985,33 @@ class App(tk.Tk):
             if speed in SPEEDS:
                 self.speed_key = speed
             i18n.set_lang(d.get("lang", i18n.DEFAULT_LANG))
-        except (OSError, ValueError, AttributeError):
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            self.store = Store()
+            self._keep_unreadable(source, e)
+
+    def _keep_unreadable(self, path, err):
+        """Set the unreadable data file aside so that the next save does not destroy it."""
+        if path != self.data_file:  # next to the app, while saving goes to %APPDATA%: moving it would change that
+            msg = t("err_data_kept", path=path, err=err)
+            self.after_idle(lambda: messagebox.showwarning(APP_NAME, msg, parent=self))
+            return
+        backup, n = path + ".bak", 1
+        while os.path.exists(backup):
+            n += 1
+            backup = f"{path}.bak{n}"
+        try:
+            os.rename(path, backup)
+            msg = t("err_data_kept", path=backup, err=err)
+        except OSError:
+            self.can_save = False
+            msg = t("err_data_locked", path=path, err=err)
+        self.after_idle(lambda: messagebox.showwarning(APP_NAME, msg, parent=self))
 
     def save(self):
+        if not self.can_save:
+            return
         d = self.store.to_dict()
         d["auto_exclude"] = self.auto_exclude.get()
         d["speed"] = self.speed_key
